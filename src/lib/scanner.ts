@@ -9,6 +9,7 @@ import {
 } from 'expo-media-library';
 import type { Track } from '../types';
 import { parseFilename } from './format';
+import { isInsideFolder } from './safePath';
 import { rowsToTracks } from './tracks';
 
 export type ScanResult =
@@ -51,7 +52,7 @@ export async function importFromFiles(): Promise<Track[]> {
   });
   if (result.canceled) return [];
 
-  const musicDir = new Directory(Paths.document, 'music');
+  const musicDir = importedMusicFolder();
   if (!musicDir.exists) musicDir.create();
 
   const tracks: Track[] = [];
@@ -59,6 +60,10 @@ export async function importFromFiles(): Promise<Track[]> {
     try {
       const safeName = picked.name.replace(/[^\w.\- ()]/g, '_');
       const dest = new File(musicDir, `${Date.now()}-${tracks.length}-${safeName}`);
+      if (!isInsideFolder(musicDir.uri, dest.uri)) {
+        console.warn('[security] Refused to import outside the music folder:', picked.name);
+        continue;
+      }
       await new File(picked.uri).copy(dest);
 
       const { title, artist } = parseFilename(picked.name);
@@ -79,13 +84,29 @@ export async function importFromFiles(): Promise<Track[]> {
   return tracks;
 }
 
-/** Deletes an imported file's copy from app storage. */
-export function deleteImportedFile(track: Track) {
-  if (track.source !== 'imported') return;
+/** The only folder imported songs are copied into or deleted from. */
+function importedMusicFolder(): Directory {
+  return new Directory(Paths.document, 'music');
+}
+
+/**
+ * Deletes an imported file's copy from app storage. The URI comes from the
+ * saved library, so a tampered or corrupted entry must never be able to point
+ * the delete at another file (CWE-59). Returns true if a file was deleted.
+ */
+export function deleteImportedFile(track: Track): boolean {
+  if (track.source !== 'imported') return false;
+  if (!isInsideFolder(importedMusicFolder().uri, track.uri)) {
+    console.warn('[security] Refused to delete a file outside the music folder:', track.uri);
+    return false;
+  }
   try {
     const f = new File(track.uri);
-    if (f.exists) f.delete();
+    if (!f.exists) return false;
+    f.delete();
+    return true;
   } catch (e) {
     console.warn('Could not delete', track.uri, e);
+    return false;
   }
 }
