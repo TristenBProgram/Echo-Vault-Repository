@@ -15,6 +15,8 @@ The goal of EchoVault is to make downloaded music easy to organize, browse, and 
 - Get offline music recommendations from your downloaded library
 - Provide play, pause, resume, and stop controls
 - Create and manage custom playlists
+- Import MP3, WAV, FLAC, M4A, AAC, and OGG through QuickTransfer, converting non-MP3 files to MP3 on the device
+- Export a library song as MP3 through the phone's share sheet
 - Keep playlist data after the application is closed and reopened
 - Handle missing metadata and playback errors safely
 - Add structured logs for important events, warnings, and errors
@@ -84,6 +86,12 @@ As a listener, I want useful track metadata and album art so that my local libra
 
 ## Reviewer Quick Start: Run the Unit Tests
 
+### QuickTransfer phone demo
+
+Open **QuickTransfer** from Home. Choose an audio file on the phone to add it to the library as MP3. On Android, **Refresh songs already on my phone** also makes scanned files available for export. Enter an exact library filename, or tap a listed song, then tap **Transfer as MP3** and choose a destination in the phone's share sheet. Blank, missing, and unsafe filenames show an error. A failed or interrupted conversion does not add a partial song to the library.
+
+Converting WAV, FLAC, M4A, AAC, or OGG uses a native FFmpeg module, so it requires an Android or iOS development build. Expo Go can still import an MP3 through QuickTransfer. The app's existing **Add from Files** flow remains available for direct imports. Run `npm test -- --runInBand` to execute the QuickTransfer and existing unit tests.
+
 You do not need a phone or Expo Go to review the tests. Follow these steps in a terminal.
 
 1. **Install prerequisites.** You need [Git](https://git-scm.com) and **Node.js 22.13+ (22 LTS) or 24.3+ (24 LTS)**. Verify with:
@@ -117,7 +125,7 @@ You do not need a phone or Expo Go to review the tests. Follow these steps in a 
    npx jest src/lib/__tests__/scanner.test.ts --verbose
    ```
 
-   Expected: 9 passing tests.
+   Expected: 16 passing tests.
 
 5. **Run only the music recommendation unit test.**
 
@@ -144,7 +152,7 @@ npm install
 npx jest src/lib/__tests__/scanner.test.ts --verbose
 ```
 
-You should see `Tests: 9 passed, 9 total`. The tests work on macOS, Windows, and Linux. They use mocks for the phone's media library, so no phone, emulator, or Expo Go is needed. On Windows, run the commands in PowerShell, Git Bash, or Command Prompt.
+You should see `Tests: 16 passed, 16 total`. The tests work on macOS, Windows, and Linux. They use mocks for the phone's media library, so no phone, emulator, or Expo Go is needed. On Windows, run the commands in PowerShell, Git Bash, or Command Prompt.
 
 ### Where the Code and Tests Are
 
@@ -166,6 +174,7 @@ The Expo native modules (`expo-media-library`, `expo-file-system`, `expo-documen
 - Media rows are converted into tracks (title, artist, duration in seconds, `device` source)
 - Clips shorter than 30 seconds (ringtones) are skipped
 - A failing media query or permission request returns `error` with its message
+- Boundary cases: exactly 30 seconds is kept and 29.999 is skipped, 0 or missing duration is kept, the 3000 milliseconds-vs-seconds threshold, durations reported in seconds, a missing filename, and a 10,000-row result
 
 ### Optional: Other Checks the CI Runs
 
