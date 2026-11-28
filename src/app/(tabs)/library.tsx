@@ -1644,6 +1644,8 @@ export default function LibraryScreen() {
 
           ListHeaderComponent={
 
+            <>
+
             <View style={styles.playlistHeader}>
 
               <Text style={styles.sectionTitle}>
@@ -1706,6 +1708,18 @@ export default function LibraryScreen() {
 
             </View>
 
+            <Pressable
+              style={styles.createPlaylistButton}
+              onPress={() => setShowCreate(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Create playlist"
+            >
+              <Ionicons name="add" size={20} color={colors.onAccent} />
+              <Text style={styles.primaryText}>Create Playlist</Text>
+            </Pressable>
+
+            </>
+
           }
 
           ListEmptyComponent={
@@ -1735,40 +1749,6 @@ export default function LibraryScreen() {
               </Text>
 
 
-
-              {!q && (
-
-                <Pressable
-
-                  style={styles.primaryButton}
-
-                  onPress={() =>
-
-                    setShowCreate(true)
-
-                  }
-
-                >
-
-                  <Ionicons
-
-                    name="add"
-
-                    size={20}
-
-                    color={colors.onAccent}
-
-                  />
-
-                  <Text style={styles.primaryText}>
-
-                    Create Playlist
-
-                  </Text>
-
-                </Pressable>
-
-              )}
 
             </View>
 
@@ -2196,6 +2176,19 @@ const styles = StyleSheet.create({
 
     paddingVertical: spacing.md,
 
+  },
+
+  createPlaylistButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.accent,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
   },
 
   sectionTitle: {

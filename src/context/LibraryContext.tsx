@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 import { deleteImportedFile, importFromFiles, scanDevice } from '../lib/scanner';
 import { loadSavedState, saveState } from '../lib/storage';
 import {
@@ -90,6 +90,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const loaded = useRef(false);
+  const storageWarningShown = useRef(false);
 
   // Playlist Organizer state
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
@@ -98,7 +99,14 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
   // downloads show up without the person having to do anything.
   useEffect(() => {
     (async () => {
-      const saved = await loadSavedState();
+      let saved;
+      try {
+        saved = await loadSavedState();
+      } catch {
+        setReady(true);
+        Alert.alert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
+        return;
+      }
       if (saved) {
         setTracks(saved.tracks);
         setRecentIds(saved.recentIds);
@@ -116,7 +124,15 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   // Save whenever the library or playlists change.
   useEffect(() => {
-    if (loaded.current) saveState({ tracks, recentIds, playlists, recommendationPreferences });
+    if (!loaded.current) return;
+    saveState({ tracks, recentIds, playlists, recommendationPreferences }).then(() => {
+      storageWarningShown.current = false;
+    }).catch(() => {
+      if (!storageWarningShown.current) {
+        storageWarningShown.current = true;
+        Alert.alert('Changes not saved', 'Your library and playlist changes could not be saved. Check your device storage and try another change.');
+      }
+    });
   }, [tracks, recentIds, playlists, recommendationPreferences]);
 
   const runScan = useCallback(async (showNotice: boolean) => {

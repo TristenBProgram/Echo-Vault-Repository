@@ -41,17 +41,24 @@ export async function loadSavedState(): Promise<SavedState | null> {
     };
   } catch (e) {
     console.warn('Could not load saved library', e);
-    return null;
+    throw e;
   }
 }
 
 // Save the music library and playlists locally
-export function saveState(state: SavedState) {
-  try {
+let pendingSave: Promise<void> = Promise.resolve();
+
+export function saveState(state: SavedState): Promise<void> {
+  const contents = JSON.stringify(state);
+  const save = pendingSave.catch(() => {}).then(async () => {
     const file = libraryFile();
-    if (!file.exists) file.create();
-    file.writeSync(JSON.stringify(state));
-  } catch (e) {
-    console.warn('Could not save library', e);
-  }
+
+    if (!file.exists) {
+      file.create();
+    }
+
+    await file.write(contents);
+  });
+  pendingSave = save;
+  return save;
 }

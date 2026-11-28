@@ -7,7 +7,7 @@ const mockFile = {
   exists: true,
   create: jest.fn(),
   text: jest.fn(),
-  writeSync: jest.fn(),
+  write: jest.fn(),
 };
 
 jest.mock('expo-file-system', () => ({
@@ -18,7 +18,7 @@ jest.mock('expo-file-system', () => ({
 beforeEach(() => {
   jest.clearAllMocks();
   mockFile.exists = true;
-  mockFile.writeSync.mockImplementation((value: string) => {
+  mockFile.write.mockImplementation((value: string) => {
     mockFile.text.mockResolvedValue(value);
   });
 });
@@ -44,7 +44,7 @@ it('preserves playlists and recommendation history together across saving and lo
       trackIds: ['next', 'played'], createdAt: 1, updatedAt: 2,
     }],
   };
-  saveState(state);
+  await saveState(state);
   const saved = await loadSavedState();
   expect(saved).toEqual(state);
   expect(getPlaylistTracks(saved!.playlists[0], saved!.tracks).map(t => t.id))
@@ -63,7 +63,7 @@ it('loads removed playlist songs safely while retaining valid recommendations', 
       trackIds: ['removed', 'remaining'], createdAt: 1, updatedAt: 2,
     }],
   };
-  saveState(state);
+  await saveState(state);
   const saved = (await loadSavedState())!;
   expect(getPlaylistTracks(saved.playlists[0], saved.tracks).map(t => t.id)).toEqual(['remaining']);
   expect(recommendTracks(saved.tracks, saved.recentIds).map(pick => pick.track.id)).toEqual(['remaining']);

@@ -252,6 +252,12 @@ Tip: rename files to `Artist - Title.mp3` before adding them so they display nic
 
 Song titles and artists are read from file names, so files named like `Artist - Title.mp3` display best.
 
+### Playlist Organizer
+
+In **Library → Playlists**, create a playlist with a nonblank name and category. Open it and use **Add Songs** to select songs; selecting a checked song removes it. Tap **Play** or a song to start playback, and use shuffle in the player. Long-press a song to remove it, or use **Rename** or **Delete Playlist** to manage the playlist. Deleting a playlist does not delete its songs.
+
+Playlists are stored locally. If a storage warning appears, changes may not persist; resolve the storage problem and try again. Imported song durations may be unknown until played. Playlist artwork, total duration, and song reordering are not currently available.
+
 ### Music Recommendations
 
 Once you have added music, tap **For you** on Home, below the playback and import buttons. Tap a song to start from that pick, or **Play mix** to play the recommendations in order.
