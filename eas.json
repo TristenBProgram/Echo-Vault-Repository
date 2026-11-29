@@ -13,6 +13,11 @@
       "distribution": "internal",
       "channel": "preview"
     },
+    "music-recommendations": {
+      "extends": "preview",
+      "channel": "music-recommendations",
+      "environment": "preview"
+    },
     "production": {
       "autoIncrement": true,
       "channel": "production"

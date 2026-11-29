@@ -207,10 +207,11 @@ Pushes to `main` are tested and published automatically, so testers get new chan
 
 ### How It Works
 
-1. **Checks:** On every push or pull request to `main` (and `music-player`), the workflow runs the unit tests, the TypeScript check, and lint.
-2. **Publish:** If the checks pass on a push, the workflow publishes an over-the-air update to the EAS `production` branch for iOS and Android.
-3. **Receive:** Devices running a build with the `production` channel download the update in the background on launch and apply it the next time the app restarts. Close and reopen the app once or twice to see the change.
-4. **Announce:** The workflow also updates the `update-status` branch, which the in-app update announcement reads to tell users a new release is available.
+1. **Checks:** Every pull request, and pushes to `main`, `music-player`, `ci-cd-setup`, and `feature/music-recommendations`, run all unit/integration tests, the TypeScript check, and lint. Recommendation logic must maintain at least 95% coverage for statements, branches, functions, and lines. Coverage reports are saved as workflow artifacts.
+2. **Bundle:** After checks pass, Expo exports iOS and Android bundles. The bundles are saved as artifacts. This checks JavaScript bundling; it does not compile or install a native app.
+3. **Publish:** Successful pushes to `main`, `music-player`, and `ci-cd-setup` publish an over-the-air update to the EAS `production` branch for iOS and Android. Successful pushes to `feature/music-recommendations` publish only to the isolated EAS `music-recommendations` branch when `EXPO_TOKEN` is configured. Pull requests never publish updates.
+4. **Receive:** Devices running a build with the matching channel and runtime download the update in the background on launch and apply it the next time the app restarts. Close and reopen the app once or twice to see the change.
+5. **Announce:** Production deployment also updates the `update-status` branch, which the in-app update announcement reads to tell users a new release is available. Feature previews do not update that announcement.
 
 ### Getting Updates on Your Device
 
@@ -228,6 +229,92 @@ Build channels are set in `eas.json`. The automatic updates are published to the
 - Updates only change JavaScript and assets. Adding a native module or changing native config in `app.json` requires a new build.
 - An update only reaches builds with a matching runtime version. The runtime version follows the `version` field in `app.json`, so bumping `version` starts a new update line.
 - Publishing requires an `EXPO_TOKEN` repository secret (create a token at [expo.dev/settings/access-tokens](https://expo.dev/settings/access-tokens) and add it under **Settings → Secrets and variables → Actions**).
+
+### Music recommendations preview setup
+
+Complete this before the live review; creating the initial native build can exceed the five-minute demo slot. Use Node 22 (`nvm use` if available) and `npm ci`. The existing Expo project must be accessible to your Expo account.
+
+1. Add the `EXPO_TOKEN` repository secret with permission to update this Expo project. Keep the value out of code, commits, screenshots, and logs.
+2. Create an isolated EAS branch and channel once, after logging in:
+
+   ```bash
+   npx eas-cli@latest login
+   npx eas-cli@latest branch:create music-recommendations
+   npx eas-cli@latest channel:create music-recommendations --branch music-recommendations
+   ```
+
+   If these already exist, use `npx eas-cli@latest channel:view music-recommendations` to check the mapping; use `channel:edit music-recommendations --branch music-recommendations` to correct it if necessary.
+3. Build and install the preview on your test device:
+
+   ```bash
+   npx eas-cli@latest build --profile music-recommendations --platform android
+   ```
+
+   Use `--platform ios` for an iPhone; that requires Apple signing and device provisioning. The profile inherits internal distribution and embeds the `music-recommendations` channel with the `preview` environment. A cloud build may consume Expo build quota. Expo Go can test local code but cannot demonstrate delivery of this OTA update.
+4. Push the committed work to `feature/music-recommendations`, then open **GitHub → Actions → EchoVault CI**. Confirm checks, bundles, and the preview publication succeed. Download the `recommendation-preview-<commit>` receipt artifact; it contains the published update IDs. A missing-token warning means CI passed but deployment did not happen.
+5. Restart the installed preview build to receive the update. Import a few music files, open **For you**, and confirm the updated screen. Rehearse this on the actual device and network before class. App version/runtime changes require a matching new build.
+
+The pipeline follows [Expo's GitHub Actions update guidance](https://docs.expo.dev/eas-update/github-actions/) and uses [channels and runtime versions](https://docs.expo.dev/eas-update/deployment/) to keep the feature preview separate from production.
+
+### Feature architecture and acceptance evidence
+
+Music recommendations run entirely on the device. `src/lib/recommendations.ts` ranks library tracks using recent artist interest, explicit likes, novelty, and an artist repetition penalty. It produces deterministic results for the same inputs and mix variant. `LibraryContext` connects this pure logic to listening history and saved feedback; `src/lib/storage.ts` persists them with the library and playlists. `src/app/recommendations.tsx` displays the mix and sends feedback and playback actions to their providers.
+
+| Acceptance criterion | Automated evidence | Device demonstration |
+| --- | --- | --- |
+| First-time users get unique downloads with artist variety, capped at 20 | `recommendations.test.ts` cold start, diversity, limits | Import songs, open For you |
+| Recent listening and likes influence suggestions with explanations | `recommendations.test.ts` recency, artist matching, likes | Play a song, like another, inspect explanations |
+| Discover excludes the last 20 distinct listens | Recommendation mode tests and `storage.test.ts` history boundary | Play a song, switch to Discover |
+| Hidden songs disappear in every mode and can be restored | Recommendation feedback and all-hidden recovery tests | Hide a pick, open Hidden songs, restore it |
+| Feedback survives restart and stale/deleted tracks are excluded | `storage.test.ts` restart, rescan, malformed feedback, playlist coexistence | Restart app and verify feedback remains |
+| Refresh changes the first pick when two or more songs are available | Recommendation refresh tests | Tap New mix |
+| Mix playback uses the displayed order and works offline | Queue unit tests cover queue behavior; screen wiring needs device verification | Enable airplane mode after update delivery, Play mix, skip forward |
+
+Run `npm run validate` for lint, typecheck, the entire test suite with the recommendation coverage gate, and exports for both mobile platforms. Coverage describes the ranking module only; it does not measure screen, native playback, or device behavior. File-system calls are mocked in persistence tests, so device restart testing remains necessary. Web static export is outside this mobile gate: the current audio provider requires browser audio APIs during server rendering and needs separate work before web static deployment.
+
+### Fifteen minute live review plan
+
+| Time | Show and explain |
+| --- | --- |
+| 0–2 minutes: setup and context | State the offline recommendation user story. Have this branch, GitHub Actions, a passing baseline run, and the installed preview ready. Show For you, explanations, likes, and hidden songs. |
+| 2–7 minutes: code review | Walk from screen → context → ranking → storage. Open the tests and workflow. Explain push/PR triggers, coverage, bundle validation, `needs` deployment gates, credentials, and isolated channels. Show actual feature commits using `git log --oneline -- src/lib/recommendations.ts src/app/recommendations.tsx .github/workflows/ci.yml`. Explain team review before merging into main. |
+| 7–12 minutes: live change and deployment | In `src/app/recommendations.tsx`, change the personal mode description to a short, visible sentence of your choice. Run lint and typecheck, commit that file, and push this branch. Follow the new Actions run, inspect its deployment receipt, and restart the installed preview to show the changed description. Use workflow time to explain tests. |
+| 12–15 minutes: questions | Explain security, architecture, reliability, limitations, failure handling, and the team's merge process. Show your own contribution and review evidence. |
+
+For the live description edit, after saving the file:
+
+```bash
+npm run lint
+npm run typecheck
+git add src/app/recommendations.tsx
+git commit -m "Clarify the personalized music mix description"
+git push origin feature/music-recommendations
+```
+
+Rehearse the pipeline first: runner queues and Expo/network latency can exceed the review slot. Keep a previous successful run and installed preview ready as evidence; distinguish those from the new live deployment if it is still running. Never call a queued, skipped, or failed update a successful deployment.
+
+### Rubric discussion and review checklist
+
+| Criterion supplied for Ticket 5 Sprint 2 | Evidence and explanation to prepare |
+| --- | --- |
+| Security, 1.34 points | Listening data stays local. GitHub credentials default to read-only; only the existing production announcement job gets contents write permission. The Expo token is scoped to credential checking and publishing steps for the feature preview. PR jobs receive no Expo token and cannot deploy. Use repository secrets and reviewer protection. |
+| Architecture, 1.33 points | Explain separation between pure ranking, context state, storage, screen, and playback. Explain CI versus CD and the Git feature branch versus the EAS update branch/channel. |
+| Reliability, 1.33 points | Show tests, coverage gate, TypeScript, lint, bundle artifacts, deployment dependencies, and the same-branch workflow queue. Explain empty libraries, unknown metadata, stale history, hidden recovery, persistence, and native/device testing limits. |
+| Engagement, 4 points | Participate throughout the review, operate your own feature, and answer follow-up questions with concrete examples. |
+| Cognizance, 4 points | Explain when and why you sought help, what you verified yourself, and remaining limitations. Acknowledge AI assistance according to course policy. |
+| Collegiality, 4 points | Communicate respectfully, explain tradeoffs clearly, and credit teammates' actual work. |
+| Consensus, 4 points | Bring actual team agreement and PR review evidence; explain how conflicting changes and merge decisions were resolved. |
+
+The rubric totals 20 points; 16 depend on your participation and teamwork. Implementation supports the technical discussion but cannot guarantee a grade or replace that evidence.
+
+- [ ] Preview token, branch/channel mapping, installed build, and baseline deployment verified before class.
+- [ ] Music files imported; offline, hide/restore, restart, and playback acceptance checks performed on the device.
+- [ ] Coverage HTML report and Actions artifacts available to show.
+- [ ] Real commits and team reviews ready; no fabricated contribution or approval claims.
+- [ ] Team owner has enabled required status checks for **Test and validate app** and **Validate iOS and Android bundles**, plus required review/Code Owner approval on `main`. The workflow and CODEOWNERS file alone do not enable branch protection.
+- [ ] Recovery understood: failed checks block publication; repair and push a new commit. For a bad published preview, revert the faulty change in a new commit, validate, and push again. Production promotion happens through reviewed merging into `main`.
+
+Be ready to answer: Why offline rather than an API? What makes one track rank above another? Why exclude unknown artists from affinity? What happens if every song is hidden? Why do passing tests not prove native playback? What prevents a feature push or a PR from deploying to production? What requires a new native build rather than an OTA update?
 
 ## Project Status
 

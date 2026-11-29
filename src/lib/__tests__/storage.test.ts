@@ -1,5 +1,6 @@
 import { loadSavedState, saveState, type SavedState } from '../storage';
-import { recommendTracks } from '../recommendations';
+import { recommendTracks, normalizePreferences, updateRecommendationFeedback } from '../recommendations';
+import { addRecent, mergeScan } from '../tracks';
 import { getPlaylistTracks } from '../playlists';
 import { makeTrack } from '../testUtils';
 
@@ -67,4 +68,50 @@ it('loads removed playlist songs safely while retaining valid recommendations', 
   const saved = (await loadSavedState())!;
   expect(getPlaylistTracks(saved.playlists[0], saved.tracks).map(t => t.id)).toEqual(['remaining']);
   expect(recommendTracks(saved.tracks, saved.recentIds).map(pick => pick.track.id)).toEqual(['remaining']);
+});
+
+it('keeps listening and feedback effective after a restart and device rescan', async () => {
+  const tracks = [
+    makeTrack({ id: 'played', artist: 'Alpha' }),
+    makeTrack({ id: 'related', artist: 'Alpha' }),
+    makeTrack({ id: 'hidden', artist: 'Beta' }),
+  ];
+  let preferences = normalizePreferences(null);
+  preferences = updateRecommendationFeedback(preferences, 'related', 'like');
+  preferences = updateRecommendationFeedback(preferences, 'hidden', 'hide');
+  saveState({ tracks, recentIds: addRecent([], 'played'), playlists: [], recommendationPreferences: preferences });
+
+  const saved = (await loadSavedState())!;
+  // The played file was deleted, and another Alpha song was downloaded.
+  const rescanned = mergeScan(saved.tracks, [tracks[1], tracks[2], makeTrack({ id: 'new', artist: 'Alpha' })]);
+  const options = { preferences: saved.recommendationPreferences };
+  const picks = recommendTracks(rescanned, saved.recentIds, 20, options);
+  expect(picks.map(pick => pick.track.id)).toEqual(['related', 'new']);
+  expect(picks[0].reason).toBe('A song you liked');
+  expect(recommendTracks(rescanned, saved.recentIds, 20, { ...options, mode: 'liked' })
+    .map(pick => pick.track.id)).toEqual(['related']);
+});
+
+it('makes an older song discoverable once it leaves the last 20 distinct listens', async () => {
+  const tracks = Array.from({ length: 21 }, (_, i) => makeTrack({ id: `song-${i}` }));
+  let history: string[] = [];
+  for (const track of tracks) history = addRecent(history, track.id);
+  saveState({ tracks, recentIds: history, playlists: [] });
+  const saved = (await loadSavedState())!;
+  expect(saved.recentIds).toHaveLength(20);
+  expect(recommendTracks(saved.tracks, saved.recentIds, 20, { mode: 'discover' })
+    .map(pick => pick.track.id)).toEqual(['song-0']);
+});
+
+it('recovers malformed saved feedback without discarding the library or playlists', async () => {
+  const tracks = [makeTrack({ id: 'a' }), makeTrack({ id: 'b' })];
+  mockFile.text.mockResolvedValue(JSON.stringify({
+    tracks, recentIds: [], playlists: [],
+    recommendationPreferences: { likedIds: ['a', 'a', null], hiddenIds: ['b', 7] },
+  }));
+  const saved = (await loadSavedState())!;
+  expect(saved.tracks).toEqual(tracks);
+  expect(saved.recommendationPreferences).toEqual({ likedIds: ['a'], hiddenIds: ['b'] });
+  expect(recommendTracks(saved.tracks, saved.recentIds, 20, { preferences: saved.recommendationPreferences })
+    .map(pick => pick.track.id)).toEqual(['a']);
 });

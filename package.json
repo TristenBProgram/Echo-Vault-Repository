@@ -54,7 +54,11 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "jest"
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "test:ci": "jest --ci --runInBand --coverage",
+    "export:verify": "expo export --platform ios --output-dir dist/ios && expo export --platform android --output-dir dist/android",
+    "validate": "npm run lint && npm run typecheck && npm run test:ci && npm run export:verify"
   },
   "private": true,
   "engines": {

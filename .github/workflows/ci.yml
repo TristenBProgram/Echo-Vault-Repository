@@ -6,19 +6,25 @@ on:
       - ci-cd-setup
       - music-player
       - main
+      - feature/music-recommendations
   pull_request:
-    branches:
-      - music-player
-      - main
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: echovault-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CI: "1"
 
 jobs:
   checks:
     name: Test and validate app
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -34,19 +40,125 @@ jobs:
         run: npm ci
 
       - name: Run tests
-        run: npm test -- --runInBand
+        run: npm run test:ci
+
+      - name: Save recommendation coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: recommendation-coverage-${{ github.sha }}
+          path: coverage/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Check TypeScript
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Run lint
         run: npm run lint
 
+  bundle:
+    name: Validate iOS and Android bundles
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Export app bundles
+        run: npm run export:verify
+
+      - name: Save validated bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-bundles-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  recommendation-preview:
+    name: Publish music recommendations preview
+    needs: [checks, bundle]
+    if: github.ref == 'refs/heads/feature/music-recommendations' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check preview credentials
+        id: credentials
+        shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -n "$EXPO_TOKEN" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Preview was not deployed. Configure the EXPO_TOKEN repository secret."
+            echo "Preview NOT deployed: EXPO_TOKEN is missing. CI checks still ran. See README for setup." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Check out repository
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.credentials.outputs.configured == 'true'
+        run: npm ci
+
+      - name: Publish isolated preview for iOS and Android
+        if: steps.credentials.outputs.configured == 'true'
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: >-
+          npx eas-cli@latest update
+          --branch music-recommendations
+          --environment preview
+          --platform all
+          --message "Music recommendations preview $GITHUB_SHA"
+          --non-interactive --json > preview-update.json
+
+      - name: Save deployment receipt
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recommendation-preview-${{ github.sha }}
+          path: preview-update.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Record deployment in summary
+        if: steps.credentials.outputs.configured == 'true'
+        shell: bash
+        run: |
+          echo "Music recommendations preview published for commit $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+          echo "Branch: music-recommendations. Environment: preview. Platforms: iOS and Android." >> "$GITHUB_STEP_SUMMARY"
+          echo "Download the deployment receipt artifact for update IDs. Open the matching preview build and restart to receive the update." >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
     name: Publish Expo update
-    needs: checks
+    needs: [checks, bundle]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/ci-cd-setup' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/music-player')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
 
     steps:
       - name: Check out repository
@@ -62,9 +174,9 @@ jobs:
         run: npm ci
 
       - name: Publish EAS Update
-        run: | 
-          npx eas-cli@latest update --branch production --message "GitHub Actions deployment: ${{ github.sha }}" --platform ios
-          npx eas-cli@latest update --branch production --message "GitHub Actions deployment: ${{ github.sha }}" --platform android
+        run: >-
+          npx eas-cli@latest update --branch production --environment production
+          --message "GitHub Actions deployment: $GITHUB_SHA" --platform all --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           CI: "1"
