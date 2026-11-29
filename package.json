@@ -57,7 +57,7 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "test:ci": "jest --ci --runInBand --coverage",
-    "export:verify": "expo export --platform ios --output-dir dist/ios && expo export --platform android --output-dir dist/android",
+    "export:verify": "expo export --platform ios --platform android --dump-assetmap --source-maps --output-dir dist",
     "validate": "npm run lint && npm run typecheck && npm run test:ci && npm run export:verify"
   },
   "private": true,

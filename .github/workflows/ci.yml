@@ -28,10 +28,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -64,10 +64,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -109,11 +109,11 @@ jobs:
 
       - name: Check out repository
         if: steps.credentials.outputs.configured == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
         if: steps.credentials.outputs.configured == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -121,6 +121,13 @@ jobs:
       - name: Install dependencies
         if: steps.credentials.outputs.configured == 'true'
         run: npm ci
+
+      - name: Download validated mobile bundles
+        if: steps.credentials.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: app-bundles-${{ github.sha }}
+          path: dist/
 
       - name: Publish isolated preview for iOS and Android
         if: steps.credentials.outputs.configured == 'true'
@@ -130,7 +137,7 @@ jobs:
           npx eas-cli@latest update
           --branch music-recommendations
           --environment preview
-          --platform all
+          --platform all --skip-bundler --input-dir dist
           --message "Music recommendations preview $GITHUB_SHA"
           --non-interactive --json > preview-update.json
 
@@ -162,10 +169,10 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: npm
@@ -173,10 +180,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Download validated mobile bundles
+        uses: actions/download-artifact@v4
+        with:
+          name: app-bundles-${{ github.sha }}
+          path: dist/
+
       - name: Publish EAS Update
         run: >-
           npx eas-cli@latest update --branch production --environment production
-          --message "GitHub Actions deployment: $GITHUB_SHA" --platform all --non-interactive
+          --message "GitHub Actions deployment: $GITHUB_SHA" --platform all --skip-bundler --input-dir dist --non-interactive
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           CI: "1"

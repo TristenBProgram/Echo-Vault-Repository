@@ -208,7 +208,7 @@ Pushes to `main` are tested and published automatically, so testers get new chan
 ### How It Works
 
 1. **Checks:** Every pull request, and pushes to `main`, `music-player`, `ci-cd-setup`, and `feature/music-recommendations`, run all unit/integration tests, the TypeScript check, and lint. Recommendation logic must maintain at least 95% coverage for statements, branches, functions, and lines. Coverage reports are saved as workflow artifacts.
-2. **Bundle:** After checks pass, Expo exports iOS and Android bundles. The bundles are saved as artifacts. This checks JavaScript bundling; it does not compile or install a native app.
+2. **Bundle:** After checks pass, Expo exports iOS and Android bundles. The bundles are saved as artifacts and downloaded by the deployment jobs, which publish them with `--skip-bundler`. Only iOS and Android are exported; the deployment does not attempt a web export. This checks JavaScript bundling; it does not compile or install a native app.
 3. **Publish:** Successful pushes to `main`, `music-player`, and `ci-cd-setup` publish an over-the-air update to the EAS `production` branch for iOS and Android. Successful pushes to `feature/music-recommendations` publish only to the isolated EAS `music-recommendations` branch when `EXPO_TOKEN` is configured. Pull requests never publish updates.
 4. **Receive:** Devices running a build with the matching channel and runtime download the update in the background on launch and apply it the next time the app restarts. Close and reopen the app once or twice to see the change.
 5. **Announce:** Production deployment also updates the `update-status` branch, which the in-app update announcement reads to tell users a new release is available. Feature previews do not update that announcement.
