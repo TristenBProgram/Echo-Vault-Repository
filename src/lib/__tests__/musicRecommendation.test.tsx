@@ -16,7 +16,7 @@ import type { RecommendationPreferences } from '../recommendations';
 import { makeTrack } from '../testUtils';
 import type { Track } from '../../types';
 
-jest.mock('../storage', () => ({ loadSavedState: jest.fn(), saveState: jest.fn() }));
+jest.mock('../storage', () => ({ loadSavedState: jest.fn(), saveState: jest.fn().mockResolvedValue(undefined) }));
 jest.mock('../scanner', () => ({
   scanDevice: jest.fn(), importFromFiles: jest.fn(), deleteImportedFile: jest.fn(),
 }));
