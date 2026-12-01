@@ -25,13 +25,15 @@ import {
 } from '../lib/tracks';
 import type { Playlist, PlaylistCategory, Track } from '../types';
 
-// Playlist Organizer imports
+import { validatePlaylistName } from '../lib/playlistCreate';
 import {
-  addSongToPlaylist,
+  addTrackToPlaylists,
   getPlaylistTracks,
   createPlaylist as makePlaylist,
+  deletePlaylist as removePlaylist,
   removeSongFromPlaylist,
   renamePlaylist,
+  updatePlaylist,
 } from '../lib/playlists';
 
 export type { Artist };
@@ -59,15 +61,9 @@ type LibraryContextValue = {
 
   // Playlist Organizer
   playlists: Playlist[];
-  createNewPlaylist: (
-    name: string,
-    category: PlaylistCategory
-  ) => void;
+  createNewPlaylist: (name: string, category: PlaylistCategory) => boolean;
   deletePlaylist: (id: string) => void;
-  renameExistingPlaylist: (
-    id: string,
-    name: string
-  ) => void;
+  renameExistingPlaylist: (id: string, name: string) => boolean;
   addTrackToPlaylist: (
     playlistId: string,
     trackId: string
@@ -204,60 +200,31 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     setRecommendationPreferences(prev => updateRecommendationFeedback(prev, id, action));
   }, [tracks]);
 
-  // Create a new playlist
-  const createNewPlaylist = useCallback((
-    name: string,
-    category: PlaylistCategory
-  ) => {
+  const createNewPlaylist = useCallback((name: string, category: PlaylistCategory) => {
+    if (!validatePlaylistName(name)) return false;
+
     const playlist = makePlaylist(name, category);
     setPlaylists(prev => [...prev, playlist]);
+    return true;
   }, []);
 
-  // Delete a playlist without deleting songs from the library
   const deletePlaylist = useCallback((id: string) => {
-    setPlaylists(prev => prev.filter(p => p.id !== id));
+    setPlaylists(prev => removePlaylist(prev, id));
   }, []);
 
-  // Rename an existing playlist
-  const renameExistingPlaylist = useCallback((
-    id: string,
-    name: string
-  ) => {
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === id ? renamePlaylist(p, name) : p
-      )
-    );
+  const renameExistingPlaylist = useCallback((id: string, name: string) => {
+    if (!validatePlaylistName(name)) return false;
+
+    setPlaylists(prev => updatePlaylist(prev, id, playlist => renamePlaylist(playlist, name)));
+    return true;
   }, []);
 
-  // Add a song from the existing EchoVault library
-  const addTrackToPlaylist = useCallback((
-    playlistId: string,
-    trackId: string
-  ) => {
-    if (!tracks.some(t => t.id === trackId)) return;
-
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === playlistId
-          ? addSongToPlaylist(p, trackId)
-          : p
-      )
-    );
+  const addTrackToPlaylist = useCallback((playlistId: string, trackId: string) => {
+    setPlaylists(prev => addTrackToPlaylists(prev, playlistId, trackId, tracks));
   }, [tracks]);
 
-  // Remove a song from a playlist, but keep the audio file
-  const removeTrackFromPlaylist = useCallback((
-    playlistId: string,
-    trackId: string
-  ) => {
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === playlistId
-          ? removeSongFromPlaylist(p, trackId)
-          : p
-      )
-    );
+  const removeTrackFromPlaylist = useCallback((playlistId: string, trackId: string) => {
+    setPlaylists(prev => updatePlaylist(prev, playlistId, playlist => removeSongFromPlaylist(playlist, trackId)));
   }, []);
 
   // Get the actual songs belonging to a playlist
