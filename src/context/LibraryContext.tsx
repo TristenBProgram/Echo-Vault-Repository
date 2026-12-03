@@ -1,43 +1,28 @@
-
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { Platform } from 'react-native';
-import { showAlert } from '../lib/dialog';
-import { deleteImportedFile, importFromFiles, scanDevice } from '../lib/scanner';
-import { loadSavedState, saveState } from '../lib/storage';
-import {
-  recommendTracks, normalizePreferences, updateRecommendationFeedback,
-  type Recommendation, type RecommendationOptions, type RecommendationPreferences,
-} from '../lib/recommendations';
-import {
-  addRecent,
-  groupArtists,
-  mergeScan,
-  recentlyAdded,
-  resolveRecent,
-  type Artist,
-} from '../lib/tracks';
+/**
+ * LIBRARY FACADE (boundary between the Presentation and State layers).
+ *
+ * Screens were written against one big `useLibrary()` object. The state now
+ * lives in three independent stores (LibraryStore, PlaylistStore, RecsStore);
+ * this facade reads all three and returns the same `LibraryContextValue`
+ * shape as before, so screens keep working unchanged. It only reads stores
+ * and derives views (artists, recents, playlist songs) with pure domain
+ * helpers; it holds no state of its own.
+ */
+import React, { useCallback, useMemo } from 'react';
+import type { Recommendation, RecommendationOptions, RecommendationPreferences } from '../lib/recommendations';
+import { getPlaylistTracks } from '../lib/playlists';
+import { groupArtists, recentlyAdded, resolveRecent, type Artist } from '../lib/tracks';
 import type { Playlist, PlaylistCategory, Track } from '../types';
-
-// Playlist Organizer imports
-import {
-  addSongToPlaylist,
-  getPlaylistTracks,
-  createPlaylist as makePlaylist,
-  removeSongFromPlaylist,
-  renamePlaylist,
-} from '../lib/playlists';
+import { LibraryStoreProvider, useLibraryStore } from '../stores/LibraryStore';
+import { PlaylistStoreProvider, usePlaylistStore } from '../stores/PlaylistStore';
+import { RecsStoreProvider, useRecsStore } from '../stores/RecsStore';
+import { RepositoryProvider } from '../stores/RepositoryProvider';
+import type { Repository } from '../adapters/repository';
 
 export type { Artist };
 
-type LibraryContextValue = {
+/** The combined library API that screens use via `useLibrary()`. */
+export type LibraryContextValue = {
   tracks: Track[];
   artists: Artist[];
   recentlyAdded: Track[];
@@ -60,280 +45,75 @@ type LibraryContextValue = {
 
   // Playlist Organizer
   playlists: Playlist[];
-  createNewPlaylist: (
-    name: string,
-    category: PlaylistCategory
-  ) => void;
+  createNewPlaylist: (name: string, category: PlaylistCategory) => void;
   deletePlaylist: (id: string) => void;
-  renameExistingPlaylist: (
-    id: string,
-    name: string
-  ) => void;
-  addTrackToPlaylist: (
-    playlistId: string,
-    trackId: string
-  ) => void;
-  removeTrackFromPlaylist: (
-    playlistId: string,
-    trackId: string
-  ) => void;
+  renameExistingPlaylist: (id: string, name: string) => void;
+  addTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   getTracksForPlaylist: (playlistId: string) => Track[];
 };
 
-const LibraryContext = createContext<LibraryContextValue | null>(null);
-
-export function LibraryProvider({ children }: { children: React.ReactNode }) {
-  const [tracks, setTracks] = useState<Track[]>([]);
-  const [recentIds, setRecentIds] = useState<string[]>([]);
-  const [recommendationPreferences, setRecommendationPreferences] = useState<RecommendationPreferences>(
-    () => normalizePreferences(null),
+/**
+ * Provides the repository session plus the three library stores. The app's
+ * root layout composes these providers itself; this wrapper keeps older
+ * imports (and tests) working. Pass `repository` to inject one in tests.
+ */
+export function LibraryProvider({ children, repository }: { children: React.ReactNode; repository?: Repository }) {
+  return (
+    <RepositoryProvider repository={repository}>
+      <LibraryStoreProvider>
+        <PlaylistStoreProvider>
+          <RecsStoreProvider>{children}</RecsStoreProvider>
+        </PlaylistStoreProvider>
+      </LibraryStoreProvider>
+    </RepositoryProvider>
   );
-  const [ready, setReady] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const loaded = useRef(false);
-  const storageWarningShown = useRef(false);
-
-  // Playlist Organizer state
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-
-  // Load what we saved last time, then quietly rescan on Android so new
-  // downloads show up without the person having to do anything.
-  useEffect(() => {
-    (async () => {
-      let saved;
-      try {
-        saved = await loadSavedState();
-      } catch {
-        setReady(true);
-        showAlert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
-        return;
-      }
-      if (saved) {
-        setTracks(saved.tracks);
-        setRecentIds(saved.recentIds);
-        setPlaylists(saved.playlists);
-        setRecommendationPreferences(normalizePreferences(saved.recommendationPreferences));
-      }
-      loaded.current = true;
-      setReady(true);
-      if (Platform.OS === 'android' && saved?.tracks.some(t => t.source === 'device')) {
-        runScan(false);
-      }
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Save whenever the library or playlists change.
-  useEffect(() => {
-    if (!loaded.current) return;
-    saveState({ tracks, recentIds, playlists, recommendationPreferences }).then(() => {
-      storageWarningShown.current = false;
-    }).catch(() => {
-      if (!storageWarningShown.current) {
-        storageWarningShown.current = true;
-        showAlert('Changes not saved', 'Your library and playlist changes could not be saved. Check your device storage and try another change.');
-      }
-    });
-  }, [tracks, recentIds, playlists, recommendationPreferences]);
-
-  const runScan = useCallback(async (showNotice: boolean) => {
-    setScanning(true);
-    if (showNotice) setNotice(null);
-    const result = await scanDevice();
-    setScanning(false);
-
-    if (!result.ok) {
-      if (!showNotice) return;
-      if (result.reason === 'permission') {
-        setNotice('Allow access to music and audio in Settings so I can find your songs.');
-      } else if (result.reason === 'unsupported') {
-        setNotice('iPhone doesn’t let apps scan for files. Tap “Add from Files” to pick your music.');
-      } else {
-        setNotice(`Scan failed: ${result.message ?? 'unknown error'}`);
-      }
-      return;
-    }
-
-    setTracks(prev => mergeScan(prev, result.tracks));
-    if (showNotice && result.tracks.length === 0) {
-      setNotice('No audio files found on this phone yet.');
-    }
-  }, []);
-
-  const scan = useCallback(() => runScan(true), [runScan]);
-
-  const importFiles = useCallback(async () => {
-    setNotice(null);
-    const added = await importFromFiles();
-    if (added.length) setTracks(prev => [...prev, ...added]);
-  }, []);
-
-  const addImportedTracks = useCallback((newTracks: Track[]) => {
-    if (newTracks.length) setTracks(prev => [...prev, ...newTracks]);
-  }, []);
-
-  const removeTrack = useCallback((id: string) => {
-    setTracks(prev => {
-      const t = prev.find(x => x.id === id);
-      if (t) deleteImportedFile(t);
-      return prev.filter(x => x.id !== id);
-    });
-    setRecentIds(prev => prev.filter(x => x !== id));
-    setRecommendationPreferences(prev => ({
-      likedIds: prev.likedIds.filter(value => value !== id),
-      hiddenIds: prev.hiddenIds.filter(value => value !== id),
-    }));
-  }, []);
-
-  const markPlayed = useCallback((id: string) => {
-    setRecentIds(prev => addRecent(prev, id));
-  }, []);
-
-  const setDuration = useCallback((id: string, seconds: number) => {
-    setTracks(prev =>
-      prev.map(t => (t.id === id && Math.abs(t.duration - seconds) > 1 ? { ...t, duration: seconds } : t)),
-    );
-  }, []);
-
-  const getRecommendations = useCallback((options: RecommendationOptions = {}) =>
-    recommendTracks(tracks, recentIds, 20, { ...options, preferences: recommendationPreferences }),
-  [tracks, recentIds, recommendationPreferences]);
-  const recommendations = useMemo(() => getRecommendations(), [getRecommendations]);
-  const recommendationFeedback = useCallback((id: string, action: 'like' | 'hide' | 'restore') => {
-    if (!tracks.some(track => track.id === id)) return;
-    setRecommendationPreferences(prev => updateRecommendationFeedback(prev, id, action));
-  }, [tracks]);
-
-  // Create a new playlist
-  const createNewPlaylist = useCallback((
-    name: string,
-    category: PlaylistCategory
-  ) => {
-    const playlist = makePlaylist(name, category);
-    setPlaylists(prev => [...prev, playlist]);
-  }, []);
-
-  // Delete a playlist without deleting songs from the library
-  const deletePlaylist = useCallback((id: string) => {
-    setPlaylists(prev => prev.filter(p => p.id !== id));
-  }, []);
-
-  // Rename an existing playlist
-  const renameExistingPlaylist = useCallback((
-    id: string,
-    name: string
-  ) => {
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === id ? renamePlaylist(p, name) : p
-      )
-    );
-  }, []);
-
-  // Add a song from the existing EchoVault library
-  const addTrackToPlaylist = useCallback((
-    playlistId: string,
-    trackId: string
-  ) => {
-    if (!tracks.some(t => t.id === trackId)) return;
-
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === playlistId
-          ? addSongToPlaylist(p, trackId)
-          : p
-      )
-    );
-  }, [tracks]);
-
-  // Remove a song from a playlist, but keep the audio file
-  const removeTrackFromPlaylist = useCallback((
-    playlistId: string,
-    trackId: string
-  ) => {
-    setPlaylists(prev =>
-      prev.map(p =>
-        p.id === playlistId
-          ? removeSongFromPlaylist(p, trackId)
-          : p
-      )
-    );
-  }, []);
-
-  // Get the actual songs belonging to a playlist
-  const getTracksForPlaylist = useCallback((
-    playlistId: string
-  ): Track[] => {
-    const playlist = playlists.find(
-      p => p.id === playlistId
-    );
-
-    if (!playlist) return [];
-
-    return getPlaylistTracks(playlist, tracks);
-  }, [playlists, tracks]);
-
-  const value = useMemo<LibraryContextValue>(() => {
-    return {
-      tracks,
-      artists: groupArtists(tracks),
-      recentlyAdded: recentlyAdded(tracks),
-      recentlyPlayed: resolveRecent(recentIds, tracks),
-      recommendations,
-      recommendationPreferences,
-      getRecommendations,
-      recommendationFeedback,
-      ready,
-      scanning,
-      notice,
-      canScan: Platform.OS === 'android',
-      scan,
-      importFiles,
-      addImportedTracks,
-      removeTrack,
-      markPlayed,
-      setDuration,
-
-      // Playlist Organizer
-      playlists,
-      createNewPlaylist,
-      deletePlaylist,
-      renameExistingPlaylist,
-      addTrackToPlaylist,
-      removeTrackFromPlaylist,
-      getTracksForPlaylist,
-    };
-  }, [
-    tracks,
-    recentIds,
-    recommendations,
-    recommendationPreferences,
-    getRecommendations,
-    recommendationFeedback,
-    ready,
-    scanning,
-    notice,
-    scan,
-    importFiles,
-    addImportedTracks,
-    removeTrack,
-    markPlayed,
-    setDuration,
-    playlists,
-    createNewPlaylist,
-    deletePlaylist,
-    renameExistingPlaylist,
-    addTrackToPlaylist,
-    removeTrackFromPlaylist,
-    getTracksForPlaylist,
-  ]);
-
-  return <LibraryContext.Provider value={value}>{children}</LibraryContext.Provider>;
 }
 
-export function useLibrary() {
-  const ctx = useContext(LibraryContext);
-  if (!ctx) throw new Error('useLibrary must be used inside LibraryProvider');
-  return ctx;
+/** The whole library API, combined from the library, playlist and recommendation stores. */
+export function useLibrary(): LibraryContextValue {
+  const library = useLibraryStore();
+  const playlistStore = usePlaylistStore();
+  const recs = useRecsStore();
+  const { tracks, recentIds } = library;
+  const { playlists } = playlistStore;
+
+  // Uses the library's own (freshest) track list rather than a store's copy.
+  const getTracksForPlaylist = useCallback((playlistId: string): Track[] => {
+    const playlist = playlists.find(p => p.id === playlistId);
+    return playlist ? getPlaylistTracks(playlist, tracks) : [];
+  }, [playlists, tracks]);
+
+  const artists = useMemo(() => groupArtists(tracks), [tracks]);
+  const added = useMemo(() => recentlyAdded(tracks), [tracks]);
+  const played = useMemo(() => resolveRecent(recentIds, tracks), [recentIds, tracks]);
+
+  return useMemo<LibraryContextValue>(() => ({
+    tracks,
+    artists,
+    recentlyAdded: added,
+    recentlyPlayed: played,
+    recommendations: recs.recommendations,
+    recommendationPreferences: recs.recommendationPreferences,
+    getRecommendations: recs.getRecommendations,
+    recommendationFeedback: recs.recommendationFeedback,
+    ready: library.ready,
+    scanning: library.scanning,
+    notice: library.notice,
+    canScan: library.canScan,
+    scan: library.scan,
+    importFiles: library.importFiles,
+    addImportedTracks: library.addImportedTracks,
+    removeTrack: library.removeTrack,
+    markPlayed: library.markPlayed,
+    setDuration: library.setDuration,
+
+    playlists,
+    createNewPlaylist: playlistStore.createNewPlaylist,
+    deletePlaylist: playlistStore.deletePlaylist,
+    renameExistingPlaylist: playlistStore.renameExistingPlaylist,
+    addTrackToPlaylist: playlistStore.addTrackToPlaylist,
+    removeTrackFromPlaylist: playlistStore.removeTrackFromPlaylist,
+    getTracksForPlaylist,
+  }), [tracks, artists, added, played, recs, library, playlists, playlistStore, getTracksForPlaylist]);
 }

@@ -1,8 +1,13 @@
 import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { LibraryProvider } from '../context/LibraryContext';
-import { PlayerProvider } from '../context/PlayerContext';
+import { useEffect } from 'react';
+import { logBusEvents } from '../adapters/logger';
+import { RepositoryProvider } from '../stores/RepositoryProvider';
+import { LibraryStoreProvider } from '../stores/LibraryStore';
+import { PlaylistStoreProvider } from '../stores/PlaylistStore';
+import { RecsStoreProvider } from '../stores/RecsStore';
+import { PlayerStoreProvider } from '../stores/PlayerStore';
 import { colors } from '../theme';
 import { Platform } from 'react-native';
 import { UpdateAnnouncement } from '../components/UpdateAnnouncement';
@@ -19,23 +24,39 @@ const theme = {
   },
 };
 
+/**
+ * Composition root. Layered + Event-Driven: screens (Presentation) read the
+ * feature stores below (State), which call down into domain logic and the
+ * adapters, and react to each other only through the event bus. The logger
+ * subscribes to every bus event for the app's lifetime.
+ */
 export default function RootLayout() {
+  useEffect(() => logBusEvents(), []);
+
   return (
     <ThemeProvider value={theme}>
-      <LibraryProvider>
-        <PlayerProvider>
-          <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="artist/[name]" />
-            <Stack.Screen name="recommendations" />
-            <Stack.Screen name="quick-transfer" />
-            <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
-          </Stack>
-          {/* Expo Go update notices don't apply to the website. */}
-          {Platform.OS !== 'web' && <UpdateAnnouncement />}
-        </PlayerProvider>
-      </LibraryProvider>
+      {/* Shared repository session (loads the saved library once). */}
+      <RepositoryProvider>
+        {/* One independent store per feature; order doesn't create dependencies. */}
+        <LibraryStoreProvider>
+          <PlaylistStoreProvider>
+            <RecsStoreProvider>
+              <PlayerStoreProvider>
+                <StatusBar style="light" />
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+                  <Stack.Screen name="(tabs)" />
+                  <Stack.Screen name="artist/[name]" />
+                  <Stack.Screen name="recommendations" />
+                  <Stack.Screen name="quick-transfer" />
+                  <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+                </Stack>
+                {/* Expo Go update notices don't apply to the website. */}
+                {Platform.OS !== 'web' && <UpdateAnnouncement />}
+              </PlayerStoreProvider>
+            </RecsStoreProvider>
+          </PlaylistStoreProvider>
+        </LibraryStoreProvider>
+      </RepositoryProvider>
     </ThemeProvider>
   );
 }
