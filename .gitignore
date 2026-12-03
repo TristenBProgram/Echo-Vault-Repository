@@ -41,3 +41,7 @@ example
 # generated native folders
 /ios
 /android
+
+# Microservices backend (runtime data and its own dependencies)
+services/node_modules/
+services/data/
