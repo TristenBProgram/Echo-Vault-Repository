@@ -8,13 +8,13 @@
 # required reviewer even if the catch-all rule above changes. Peer review of
 # the safe file-access check is phase 2 of the Scan Device threat model
 # (docs/scan-device/THREAT_MODEL.md).
-/src/lib/scanner*.ts @TristenBProgram
-/src/lib/safePath.ts @TristenBProgram
-/src/lib/audioFileManager.ts @TristenBProgram
-/src/lib/audioSignature.ts @TristenBProgram
-/src/lib/scanConfig.ts @TristenBProgram
-/src/lib/__tests__/appPermissions.test.ts @TristenBProgram
-/app.json @TristenBProgram
-/docs/security/ @TristenBProgram
-/docs/scan-device/ @TristenBProgram
-/.github/ @TristenBProgram
+/src/lib/scanner*.ts @TristenBProgram @willnguyen23
+/src/lib/safePath.ts @TristenBProgram @willnguyen23
+/src/lib/audioFileManager.ts @TristenBProgram @willnguyen23
+/src/lib/audioSignature.ts @TristenBProgram @willnguyen23
+/src/lib/scanConfig.ts @TristenBProgram @willnguyen23
+/src/lib/__tests__/appPermissions.test.ts @TristenBProgram @willnguyen23
+/app.json @TristenBProgram @willnguyen23
+/docs/security/ @TristenBProgram @willnguyen23
+/docs/scan-device/ @TristenBProgram @willnguyen23
+/.github/ @TristenBProgram @willnguyen23
