@@ -4,7 +4,7 @@
 
 This branch (`feature/web-version`) runs EchoVault in a web browser, with an optional microservices backend that stores your library on a server. The original phone version and its instructions are in [README.md](README.md).
 
-> **Status:** the web app, the layered architecture, and the backend all work. Connecting the web app to the backend is in progress, so for now the web app saves to browser storage.
+> **Status:** the web app, the layered architecture, and the backend all work. When the backend is running, the web app saves your library on it; when it isn't, the web app saves to browser storage.
 
 ## What You Need
 
@@ -22,7 +22,24 @@ npm run web
 
 Open the address it prints (usually <http://localhost:8081>), click **Add from Files**, and pick audio files from your computer.
 
-Without the backend, songs and playlists are saved in that browser only. They stay after a page reload, but they won't appear in another browser or on another computer.
+### Where Your Library Is Saved
+
+When the page opens, the web app checks whether the backend is running (it waits up to 2.5 seconds) and then uses one of two modes for the whole visit. The Home screen shows which one, just under the song count.
+
+| Home screen says | Mode | Where songs and playlists go |
+|---|---|---|
+| **Synced to EchoVault server** | Server | The backend stores the songs (including their audio), playlists, play history, and likes. They appear in any browser that uses the same backend. |
+| **Saved in this browser** | Browser | Browser storage only. They stay after a page reload, but they won't appear in another browser or on another computer. |
+
+The two modes keep separate libraries. Songs you add in browser mode are not copied to the server later, and songs on the server don't show in browser mode. To switch modes, start or stop the backend and reload the page.
+
+By default the web app looks for the backend at `http://localhost:4000/api/v1`. To use a different address, set `EXPO_PUBLIC_API_URL` before you start or build the app:
+
+```bash
+EXPO_PUBLIC_API_URL=http://192.168.1.20:4000/api/v1 npm run web
+```
+
+You can also put the line `EXPO_PUBLIC_API_URL=...` in a `.env` file in the repository root. Expo copies the value into the app when it builds it, so restart `npm run web` (or build again) after changing it.
 
 ### What Works
 
@@ -56,7 +73,7 @@ npm install --prefix services   # first time only
 npm run services                # starts all four services; Ctrl+C stops them
 ```
 
-Open <http://localhost:4000/api/v1/health> to check it's running. Then start the web app with `npm run web` in a second terminal.
+Open <http://localhost:4000/api/v1/health> to check it's running. Then start the web app with `npm run web` in a second terminal (or reload the page if it's already open). The Home screen should say **Synced to EchoVault server**.
 
 Try the API directly:
 
@@ -66,9 +83,18 @@ curl http://localhost:4000/api/v1/playlists
 curl "http://localhost:4000/api/v1/recommendations?mode=personal"
 ```
 
-*(In progress: the web app will use the backend at `http://localhost:4000/api/v1` when it's reachable, and fall back to browser storage when it isn't.)*
-
 The endpoint list, the event flow, and a diagram are in [`services/README.md`](services/README.md).
+
+### Run with Docker
+
+If you have [Docker](https://docs.docker.com/get-docker/) installed, you can run the backend in containers instead of with `npm run services`. You don't need `npm install --prefix services` for this.
+
+```bash
+docker compose up --build   # builds one image and starts the four services
+docker compose down         # stops them (add -v to also delete the saved data)
+```
+
+Only the gateway's port (4000) is opened on your computer, so the web app finds it at the usual address. Each service keeps its data in its own Docker volume, so your library stays when the containers restart. The setup is in [`docker-compose.yml`](docker-compose.yml) and [`services/Dockerfile`](services/Dockerfile).
 
 ## Architecture
 
@@ -79,10 +105,10 @@ EchoVault follows a **Layered + Event-Driven** architecture. Calls only go down 
 | Presentation | [`src/app/`](src/app/) | Screens. They draw the UI and turn clicks into actions |
 | State | [`src/stores/`](src/stores/) | One store per feature: Library, Playlist, Player, and Recommendations |
 | Domain | [`src/lib/`](src/lib/) | Pure logic, such as queue order, playlist rules, and recommendation scoring |
-| Data & Platform | [`src/adapters/`](src/adapters/) | The only code that touches storage, files, or audio: MediaSource, Repository, AudioEngine, and Logger |
+| Data & Platform | [`src/adapters/`](src/adapters/) | The only code that touches storage, files, the network, or audio: MediaSource, Repository (local, or REST on the web), AudioEngine, and Logger |
 | Event bus | [`src/events/`](src/events/) | Typed events such as `track.played`, `scan.completed`, `playlist.changed`, and `playback.error` |
 
-Files ending in `.web.ts` (for example [`src/lib/storage.web.ts`](src/lib/storage.web.ts)) are the browser versions of a module. Expo picks them automatically when the app runs on the web.
+Files ending in `.web.ts` (for example [`src/lib/storage.web.ts`](src/lib/storage.web.ts)) are the browser versions of a module. Expo picks them automatically when the app runs on the web. For example, [`src/adapters/repository.web.ts`](src/adapters/repository.web.ts) chooses between the backend ([`remoteRepository.ts`](src/adapters/remoteRepository.ts)) and browser storage.
 
 ## Run the Tests
 
@@ -98,4 +124,5 @@ npm --prefix services run typecheck   # backend type check
 
 - **`npm run web` fails or modules are missing:** run `npm install` again from the repository root.
 - **The backend won't start:** make sure ports 4000 to 4003 are free, and that you ran `npm install --prefix services`.
-- **Songs disappeared:** browser storage is per browser. Clearing site data or using a private window starts with an empty library.
+- **Songs disappeared:** check the line under the song count on the Home screen. If it says **Saved in this browser** but you added the songs with the backend running, the backend isn't reachable: start it and reload the page. Browser storage is per browser, so clearing site data or using a private window starts with an empty browser library.
+- **The Home screen says "Saved in this browser" but the backend is running:** check that <http://localhost:4000/api/v1/health> shows `"status":"ok"` (all three services `up`), and that `EXPO_PUBLIC_API_URL`, if you set it, points at the gateway and ends in `/api/v1`.

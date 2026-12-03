@@ -9,11 +9,13 @@
  *   loading failed (so a broken file is never overwritten with an empty one);
  * - shows "Changes not saved" once when a write fails (shown again only after
  *   a later write has succeeded), and "Library unavailable" when loading fails.
+ * It also shares where the library is stored (`useStorageMode()`), for
+ * repositories that report it (web: EchoVault server or this browser).
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { showAlert } from '../lib/dialog';
 import { logger } from '../adapters/logger';
-import { createRepository, type LibrarySnapshot, type Repository } from '../adapters/repository';
+import { createRepository, type LibrarySnapshot, type Repository, type StorageMode } from '../adapters/repository';
 
 /** Outcome of the startup load: `ready` carries the snapshot (null = nothing saved yet). */
 export type LoadResult =
@@ -32,6 +34,7 @@ export type RepositorySession = {
 };
 
 const SessionContext = createContext<RepositorySession | null>(null);
+const ModeContext = createContext<StorageMode | null>(null);
 
 /**
  * Provides the shared repository session. Pass `repository` to inject one
@@ -42,12 +45,14 @@ export function RepositoryProvider({ children, repository }: { children: React.R
   const result = useRef<LoadResult | null>(null);
   const listeners = useRef(new Set<(result: LoadResult) => void>());
   const warningShown = useRef(false);
+  const [mode, setMode] = useState<StorageMode | null>(null);
 
   const finish = useCallback((outcome: LoadResult) => {
     result.current = outcome;
+    setMode(repo.storageMode?.() ?? null);
     for (const listener of [...listeners.current]) listener(outcome);
     listeners.current.clear();
-  }, []);
+  }, [repo]);
 
   // Parent effects run after their children's, so every store has already
   // subscribed with onLoaded by the time loading starts here.
@@ -95,7 +100,11 @@ export function RepositoryProvider({ children, repository }: { children: React.R
   }, [repo]);
 
   const value = useMemo(() => ({ onLoaded, persist }), [onLoaded, persist]);
-  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+  return (
+    <SessionContext.Provider value={value}>
+      <ModeContext.Provider value={mode}>{children}</ModeContext.Provider>
+    </SessionContext.Provider>
+  );
 }
 
 /** The shared repository session. Must be used inside `RepositoryProvider`. */
@@ -103,4 +112,12 @@ export function useRepositorySession(): RepositorySession {
   const ctx = useContext(SessionContext);
   if (!ctx) throw new Error('useRepositorySession must be used inside RepositoryProvider');
   return ctx;
+}
+
+/**
+ * Where the library is stored ('server' | 'browser'), once loading has
+ * finished; null before that and on repositories that don't report it (the phone).
+ */
+export function useStorageMode(): StorageMode | null {
+  return useContext(ModeContext);
 }

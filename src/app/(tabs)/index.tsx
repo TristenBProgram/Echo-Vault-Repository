@@ -7,6 +7,7 @@ import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { Shelf } from '../../components/Shelf';
 import { MiniPlayer } from '../../components/MiniPlayer';
+import { StorageModeBadge } from '../../components/StorageModeBadge';
 import { colors, spacing } from '../../theme';
 import { greeting } from '../../lib/format';
 
@@ -38,6 +39,7 @@ export default function HomeScreen() {
           {lib.tracks.length} {lib.tracks.length === 1 ? 'song' : 'songs'} · {lib.artists.length}{' '}
           {lib.artists.length === 1 ? 'artist' : 'artists'}
         </Text>
+        <StorageModeBadge style={styles.badge} />
 
         <View style={styles.actions}>
           <Pressable
@@ -132,11 +134,12 @@ function EmptyState() {
         <Ionicons name="musical-notes" size={44} color={colors.accent} />
       </View>
       <Text style={styles.emptyTitle}>Your music, streaming-style</Text>
+      <StorageModeBadge style={{ marginTop: spacing.sm }} />
       <Text style={styles.emptyBody}>
         {lib.canScan
           ? 'I’ll look through this phone for songs and turn them into your own streaming library.'
           : Platform.OS === 'web'
-            ? 'Pick songs from your computer and I’ll turn them into your own streaming library. They stay saved in this browser.'
+            ? 'Pick songs from your computer and I’ll turn them into your own streaming library.'
             : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
       </Text>
 
@@ -186,6 +189,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   hello: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
+  badge: { paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   count: { color: colors.textDim, fontSize: 14, paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   actions: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
   primary: {

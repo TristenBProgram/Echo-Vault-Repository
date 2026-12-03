@@ -81,9 +81,10 @@ export async function downloadFile(
 
   const outputName = mp3FileName(fileName);
   onStatus?.(`Preparing ${outputName}…`);
-  const audio = isWebAudioId(track.id)
-    ? await getAudio(track.id)
-    : await fetch(track.uri).then(response => (response.ok ? response.blob() : null)).catch(() => null);
+  // A song synced to the EchoVault server may have no copy in this browser, so
+  // fall back to downloading it from its uri.
+  const audio = (isWebAudioId(track.id) ? await getAudio(track.id) : null)
+    ?? await fetch(track.uri).then(response => (response.ok ? response.blob() : null)).catch(() => null);
   if (!audio || audio.size <= 0) {
     throw new TransferError('missing', 'This song is no longer available in this browser.');
   }

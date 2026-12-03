@@ -23,6 +23,12 @@ export type LibrarySnapshot = {
 };
 
 /**
+ * Where the library is kept, for display: on the EchoVault server, or only in
+ * this browser. Only the web repository reports it.
+ */
+export type StorageMode = 'server' | 'browser';
+
+/**
  * Persistence operations used by the stores. Every write rejects if the change
  * could not be stored, so the caller can tell the person.
  */
@@ -41,6 +47,8 @@ export interface Repository {
   deletePlaylist(id: string): Promise<void>;
   /** Replaces the recommendation likes/hides. */
   savePreferences(preferences: RecommendationPreferences): Promise<void>;
+  /** Where data is stored, once `load()` has decided (null before). Optional: only the web repository has it. */
+  storageMode?(): StorageMode | null;
 }
 
 /** Returns the repository this platform should use: on-device storage. */

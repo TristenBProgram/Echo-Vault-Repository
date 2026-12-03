@@ -21,6 +21,9 @@ import type { Repository } from '../adapters/repository';
 
 export type { Artist };
 
+/** Where the library is stored on web ('server' | 'browser'); null on the phone. */
+export { useStorageMode } from '../stores/RepositoryProvider';
+
 /** The combined library API that screens use via `useLibrary()`. */
 export type LibraryContextValue = {
   tracks: Track[];
