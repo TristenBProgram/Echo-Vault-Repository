@@ -2,3 +2,19 @@
 # This only takes effect once branch protection on main has
 # "Require review from Code Owners" turned on.
 * @TristenBProgram
+
+# Scan Device security code (CWE-59 link safety, file validation, app
+# permissions, CI security gates). Listed explicitly so these paths keep a
+# required reviewer even if the catch-all rule above changes. Peer review of
+# the safe file-access check is phase 2 of the Scan Device threat model
+# (docs/scan-device/THREAT_MODEL.md).
+/src/lib/scanner*.ts @TristenBProgram
+/src/lib/safePath.ts @TristenBProgram
+/src/lib/audioFileManager.ts @TristenBProgram
+/src/lib/audioSignature.ts @TristenBProgram
+/src/lib/scanConfig.ts @TristenBProgram
+/src/lib/__tests__/appPermissions.test.ts @TristenBProgram
+/app.json @TristenBProgram
+/docs/security/ @TristenBProgram
+/docs/scan-device/ @TristenBProgram
+/.github/ @TristenBProgram
