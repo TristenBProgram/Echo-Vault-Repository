@@ -8,7 +8,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
+import { showAlert } from '../lib/dialog';
 import { deleteImportedFile, importFromFiles, scanDevice } from '../lib/scanner';
 import { loadSavedState, saveState } from '../lib/storage';
 import {
@@ -105,7 +106,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         saved = await loadSavedState();
       } catch {
         setReady(true);
-        Alert.alert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
+        showAlert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
         return;
       }
       if (saved) {
@@ -131,7 +132,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {
       if (!storageWarningShown.current) {
         storageWarningShown.current = true;
-        Alert.alert('Changes not saved', 'Your library and playlist changes could not be saved. Check your device storage and try another change.');
+        showAlert('Changes not saved', 'Your library and playlist changes could not be saved. Check your device storage and try another change.');
       }
     });
   }, [tracks, recentIds, playlists, recommendationPreferences]);

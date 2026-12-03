@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { LibraryProvider } from '../context/LibraryContext';
 import { PlayerProvider } from '../context/PlayerContext';
 import { colors } from '../theme';
+import { Platform } from 'react-native';
 import { UpdateAnnouncement } from '../components/UpdateAnnouncement';
 
 const theme = {
@@ -31,7 +32,8 @@ export default function RootLayout() {
             <Stack.Screen name="quick-transfer" />
             <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
           </Stack>
-          <UpdateAnnouncement />
+          {/* Expo Go update notices don't apply to the website. */}
+          {Platform.OS !== 'web' && <UpdateAnnouncement />}
         </PlayerProvider>
       </LibraryProvider>
     </ThemeProvider>

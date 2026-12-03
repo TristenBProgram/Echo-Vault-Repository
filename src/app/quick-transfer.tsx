@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +18,24 @@ import { downloadFile, importSongsAsMp3 } from '../lib/quickTransferIO';
 import { colors, spacing } from '../theme';
 
 type Feedback = { message: string; error: boolean };
+
+// The browser version has no MP3 converter or share sheet, so its wording differs.
+const ON_WEB = Platform.OS === 'web';
+const COPY = ON_WEB
+  ? {
+    choose: 'Choose MP3 files from your computer.',
+    exported: (name: string) => `${name} was downloaded. Check your browser’s Downloads folder.`,
+    intro: 'Bring MP3s from your computer into Echo Vault, or download a library song as an MP3.',
+    importHelp: 'Choose MP3 audio. Converting other formats to MP3 needs the Echo Vault phone app.',
+    exportHelp: 'Enter an exact filename or tap a song below. Your browser will download the MP3.',
+  }
+  : {
+    choose: 'Choose audio files from your phone.',
+    exported: (name: string) => `${name} was prepared. If you chose a destination in the share sheet, the MP3 was sent there.`,
+    intro: 'Bring audio from your phone into Echo Vault as MP3, or save a library song to Files or another app.',
+    importHelp: 'Choose MP3, WAV, FLAC, M4A, AAC, or OGG audio. Other formats are converted to MP3 on your phone.',
+    exportHelp: 'Enter an exact filename or tap a song below. Your phone will ask where to send the MP3.',
+  };
 
 export default function QuickTransferScreen() {
   const router = useRouter();
@@ -35,7 +54,7 @@ export default function QuickTransferScreen() {
     if (busy) return;
     setBusy(true);
     setFeedback(null);
-    setStage('Choose audio files from your phone.');
+    setStage(COPY.choose);
     try {
       const result = await importSongsAsMp3(library.tracks, setStage);
       library.addImportedTracks(result.imported);
@@ -69,7 +88,7 @@ export default function QuickTransferScreen() {
     try {
       const result = await downloadFile(fileName, library.tracks, setStage);
       setFeedback({
-        message: `${result.fileName} was prepared. If you chose a destination in the share sheet, the MP3 was sent there.`,
+        message: COPY.exported(result.fileName),
         error: false,
       });
     } catch (error) {
@@ -89,7 +108,7 @@ export default function QuickTransferScreen() {
         <Text style={styles.eyebrow}>YOUR MUSIC, YOUR FILES</Text>
         <Text style={styles.title}>QuickTransfer</Text>
         <Text style={styles.intro}>
-          Bring audio from your phone into Echo Vault as MP3, or save a library song to Files or another app.
+          {COPY.intro}
         </Text>
 
         <View style={styles.card}>
@@ -97,7 +116,7 @@ export default function QuickTransferScreen() {
             <Ionicons name="download-outline" size={24} color={colors.accent} />
             <Text style={styles.cardTitle}>Into Echo Vault</Text>
           </View>
-          <Text style={styles.description}>Choose MP3, WAV, FLAC, M4A, AAC, or OGG audio. Other formats are converted to MP3 on your phone.</Text>
+          <Text style={styles.description}>{COPY.importHelp}</Text>
           <Pressable
             onPress={handleImport}
             disabled={busy}
@@ -120,7 +139,7 @@ export default function QuickTransferScreen() {
             <Ionicons name="share-outline" size={24} color={colors.accent} />
             <Text style={styles.cardTitle}>Out of Echo Vault</Text>
           </View>
-          <Text style={styles.description}>Enter an exact filename or tap a song below. Your phone will ask where to send the MP3.</Text>
+          <Text style={styles.description}>{COPY.exportHelp}</Text>
           <TextInput
             value={fileName}
             onChangeText={setFileName}

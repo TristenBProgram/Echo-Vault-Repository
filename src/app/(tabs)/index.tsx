@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -135,7 +135,9 @@ function EmptyState() {
       <Text style={styles.emptyBody}>
         {lib.canScan
           ? 'I’ll look through this phone for songs and turn them into your own streaming library.'
-          : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
+          : Platform.OS === 'web'
+            ? 'Pick songs from your computer and I’ll turn them into your own streaming library. They stay saved in this browser.'
+            : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
       </Text>
 
       {lib.canScan && (
