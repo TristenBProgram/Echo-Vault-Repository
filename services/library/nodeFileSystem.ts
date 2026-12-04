@@ -14,11 +14,12 @@
  *   - Files are only ever opened with O_NOFOLLOW (the open fails with ELOOP if
  *     the final path component is a link) and O_NONBLOCK (a file swapped for a
  *     FIFO cannot hang the service).
- *   - After opening, the handle is `fstat`ed and its dev/ino must equal the
- *     earlier `lstat`: if the file was swapped (for another file or via a
- *     swapped parent folder) between the check and the open, the ids differ
- *     and the read is refused. Reads then go through the verified handle,
- *     never through the path again, so the bytes served are the bytes checked.
+ *   - Files are opened FIRST and then checked through the open handle
+ *     (`fstat`): it must be a regular file, and when streaming, the same
+ *     dev/ino the scan recorded. Nothing is checked by path before the open,
+ *     so there is no check-then-use window to race (CWE-367). Reads then go
+ *     through the verified handle, never through the path again, so the bytes
+ *     served are the bytes checked.
  *
  * POSIX only: O_NOFOLLOW does not exist on Windows (the services run on
  * Linux in Docker and on macOS/Linux in development).
@@ -49,27 +50,32 @@ function kindOf(stats: BigIntStats): FileKind {
 }
 
 /**
- * Opens a regular file for reading, guaranteeing the opened handle is the
- * exact inode `lstat` saw (and, when given, the inode recorded at scan time).
- * The caller owns the returned handle and must close it.
+ * Opens a regular file for reading and verifies the OPEN HANDLE (and, when
+ * given, that it is the inode recorded at scan time). The caller owns the
+ * returned handle and must close it.
  *
- * @throws ELOOP when the path is (now) a symlink, ESTALE when the inode
- *         changed between check and open, EINVAL when it is not a regular file.
+ * Open first, check second. Checking the path and then opening it (lstat,
+ * then open) leaves a window in which the file can be swapped between the
+ * check and the use (CWE-367, time-of-check / time-of-use; CodeQL's
+ * js/file-system-race). Checking the open handle with fstat has no such
+ * window: every check runs on the exact file that will be read.
+ *
+ * @throws ELOOP when the final path component is a symlink (from O_NOFOLLOW),
+ *         EINVAL when it is not a regular file, ESTALE when it is not the
+ *         inode the scan accepted.
  */
 export async function openVerified(path: string, expectedId?: string): Promise<{ handle: FileHandle; size: number; id: string }> {
-  const before = await lstat(path, { bigint: true });
-  if (before.isSymbolicLink()) throw fsError('ELOOP', 'Refusing to open a symbolic link');
-  if (!before.isFile()) throw fsError('EINVAL', 'Not a regular file');
-  const id = inodeId(before);
-  if (expectedId !== undefined && id !== expectedId) throw fsError('ESTALE', 'File changed since it was scanned');
-
-  // O_NOFOLLOW: if the path was swapped for a link after the lstat above, open fails with ELOOP.
+  // O_NOFOLLOW: if the final path component is a symbolic link, the open itself
+  // fails with ELOOP, so a link is never followed. O_NONBLOCK: a FIFO can't hang us.
   const handle = await open(path, SAFE_OPEN_FLAGS);
   try {
-    const after = await handle.stat({ bigint: true });
-    // Same dev/ino as the lstat: the handle is the file we checked, not a swapped-in one.
-    if (inodeId(after) !== id || !after.isFile()) throw fsError('ESTALE', 'File changed while it was being opened');
-    return { handle, size: Number(after.size), id };
+    const stats = await handle.stat({ bigint: true });
+    // Directories, FIFOs and devices open fine with O_RDONLY; only regular files are music.
+    if (!stats.isFile()) throw fsError('EINVAL', 'Not a regular file');
+    const id = inodeId(stats);
+    // Same device and inode as the scan accepted: the handle is that file, not a swapped-in one.
+    if (expectedId !== undefined && id !== expectedId) throw fsError('ESTALE', 'File changed since it was scanned');
+    return { handle, size: Number(stats.size), id };
   } catch (error) {
     await handle.close();
     throw error;

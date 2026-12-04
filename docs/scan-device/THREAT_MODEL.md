@@ -72,6 +72,6 @@ This is Phase 1 of the Scan Device security plan. It lists what the scanner prot
 - Android media-store metadata (expo-media-library 58) has no file size and the app reads no header, so neither the size limit nor the signature check applies to Android scans. The player streams the `content://` URI and the app never loads the whole file itself.
 - In the browser, the folder port trusts the browser not to expose links; the relative paths themselves are still validated.
 - Crash reports go to the app logger only until Firebase Crashlytics is configured.
-- A race between `lstat`/`realpath` and the read is narrowed but not removed. The scanner reads only a 12-byte header and never writes or deletes.
+- On the server, file reads have no check-then-use window: `openVerified` opens with `O_NOFOLLOW` first and runs every check on the open handle (`fstat`), so CodeQL's `js/file-system-race` (CWE-367) finding was fixed, not dismissed. The walk's `lstat`/`realpath` decisions (which folders to enter) can still race with a concurrent change, but any file actually read goes through that verified handle. The scanner reads only a 12-byte header and never writes or deletes.
 - The signature check only proves the container type. Decoders still need to handle malformed frames.
 - On iOS, `microphonePermission: false` removes `NSMicrophoneUsageDescription`. If App Store upload warns about it (ITMS-90683, because expo-audio links recording APIs), put back a usage string that explains the microphone is never used.

@@ -213,9 +213,13 @@ Security rules:
 - **Validated before anything opens it:** name length, extension, size, real
   path inside a root, then the content signature (a text file named `.mp3` is
   `SIGNATURE_MISMATCH`).
-- **Safe opens.** Files are opened with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`,
-  then `fstat`ed: the handle's `dev:ino` must equal the earlier `lstat`, which
-  blocks a swap-to-symlink race. Reads use the verified handle, never the path.
+- **Safe opens: open first, check the handle.** Files are opened with
+  `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` (a final-component symlink fails with
+  `ELOOP`), then checked through the open handle with `fstat`: it must be a
+  regular file, and when streaming, the `dev:ino` recorded at scan time.
+  Nothing is checked by path before the open, so there is no check-then-use
+  window (CWE-367; CodeQL `js/file-system-race`). Reads use the verified
+  handle, never the path.
 - **Re-checked on every stream.** `GET /tracks/:id/audio` for a scanned track
   re-resolves its real path (must be unchanged and inside a root), refuses
   links, opens with `O_NOFOLLOW` and requires the inode recorded at scan time.
