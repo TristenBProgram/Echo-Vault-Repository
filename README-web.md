@@ -20,7 +20,12 @@ npm install
 npm run web
 ```
 
-Open the address it prints (usually <http://localhost:8081>), click **Add from Files**, and pick audio files from your computer.
+Open the address it prints (usually <http://localhost:8081>), then add music in one of two ways:
+
+- **Scan a folder**: pick a folder on your computer. The app finds every song in it, including subfolders, and adds them. Files that aren't audio, and files whose content doesn't match their extension (for example a text file renamed `.mp3`), are skipped. When it finishes it shows, for example, *Scan finished: 3 songs added, 2 skipped.* Closing the folder picker just cancels. Scanning the same folder again updates its songs instead of adding duplicates.
+- **Add from Files**: pick individual audio files.
+
+The folder scan uses the same security checks as the server scanner (see [`docs/scan-device/THREAT_MODEL.md`](docs/scan-device/THREAT_MODEL.md)). The browser only gives the app the files in the folder you picked.
 
 ### Where Your Library Is Saved
 
@@ -43,7 +48,7 @@ You can also put the line `EXPO_PUBLIC_API_URL=...` in a `.env` file in the repo
 
 ### What Works
 
-- Adding songs from your computer
+- Adding songs from your computer: scanning a folder, or picking files
 - Playback, the mini player, and the full player screen (keyboard media keys work too)
 - Library, artists, search, sorting, and removing songs
 - Playlists and recommendations
@@ -51,7 +56,7 @@ You can also put the line `EXPO_PUBLIC_API_URL=...` in a `.env` file in the repo
 
 ### Differences From the Phone App
 
-- A browser can't scan your computer for music, so you add files instead.
+- A browser can't scan your whole computer for music, so you pick a folder to scan (or pick files) instead. To scan folders on the server's disk, use the server scan API below.
 - QuickTransfer handles MP3 files only. Converting other formats to MP3 needs the phone app.
 - Exported songs go to your browser's Downloads folder instead of a share sheet.
 
@@ -84,6 +89,18 @@ curl "http://localhost:4000/api/v1/recommendations?mode=personal"
 ```
 
 The endpoint list, the event flow, and a diagram are in [`services/README.md`](services/README.md).
+
+### Scan Music Folders on the Server
+
+The backend can also scan folders on the computer it runs on. Set `MUSIC_DIRS` to one or more absolute folders (separated by `:`) before starting it, then call the scan API:
+
+```bash
+MUSIC_DIRS="$HOME/Music" npm run services
+curl -X POST http://localhost:4000/api/v1/scans          # scan every folder in MUSIC_DIRS
+curl http://localhost:4000/api/v1/scans/latest           # the last scan report
+```
+
+Found songs appear in the web app in server mode. The server never follows symbolic links and only reads inside `MUSIC_DIRS`. Details, including scanning one subfolder, are in [`services/README.md`](services/README.md#scanning-the-servers-music-folders-scan-device-cwe-59).
 
 ### Run with Docker
 
