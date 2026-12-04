@@ -9,6 +9,8 @@ import {
 
   Modal,
 
+  Platform,
+
   Pressable,
 
   ScrollView,
@@ -1261,7 +1263,7 @@ export default function LibraryScreen() {
 
               hitSlop={8}
 
-              accessibilityLabel="Rescan phone"
+              accessibilityLabel={Platform.OS === 'web' ? 'Scan a folder' : 'Rescan phone'}
 
             >
 

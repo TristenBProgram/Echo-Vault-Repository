@@ -44,9 +44,19 @@ export function isWebAudioId(id: string): boolean {
   return id.startsWith(ID_PREFIX);
 }
 
-/** Saves a song's audio and returns the track id that refers to it. */
-export async function saveAudio(audio: Blob): Promise<string> {
-  const key = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+/** Keys a caller may choose: short, plain characters only (they become track ids). */
+const SAFE_KEY = /^[\w-]{1,64}$/;
+
+/**
+ * Saves a song's audio and returns the track id that refers to it.
+ *
+ * `key` lets the folder scanner use a stable key per file, so scanning the
+ * same folder again overwrites the saved copy instead of storing a duplicate.
+ * Without it a fresh random key is used.
+ */
+export async function saveAudio(audio: Blob, key?: string): Promise<string> {
+  if (key !== undefined && !SAFE_KEY.test(key)) throw new Error('Invalid audio key.');
+  key ??= `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   await run('readwrite', store => store.put(audio, key));
   return ID_PREFIX + key;
 }

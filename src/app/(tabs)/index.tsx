@@ -11,6 +11,9 @@ import { StorageModeBadge } from '../../components/StorageModeBadge';
 import { colors, spacing } from '../../theme';
 import { greeting } from '../../lib/format';
 
+/** On the web a scan reads a folder the person picks; on Android it reads the phone. */
+const isWeb = Platform.OS === 'web';
+
 export default function HomeScreen() {
   const router = useRouter();
   const lib = useLibrary();
@@ -53,8 +56,8 @@ export default function HomeScreen() {
             style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}
             onPress={lib.canScan ? lib.scan : lib.importFiles}
           >
-            <Ionicons name={lib.canScan ? 'refresh' : 'add'} size={20} color={colors.text} />
-            <Text style={styles.secondaryText}>{lib.canScan ? 'Rescan' : 'Add music'}</Text>
+            <Ionicons name={lib.canScan ? (isWeb ? 'folder-open' : 'refresh') : 'add'} size={20} color={colors.text} />
+            <Text style={styles.secondaryText}>{lib.canScan ? (isWeb ? 'Scan a folder' : 'Rescan') : 'Add music'}</Text>
           </Pressable>
         </View>
 
@@ -137,8 +140,10 @@ function EmptyState() {
       <StorageModeBadge style={{ marginTop: spacing.sm }} />
       <Text style={styles.emptyBody}>
         {lib.canScan
-          ? 'I’ll look through this phone for songs and turn them into your own streaming library.'
-          : Platform.OS === 'web'
+          ? isWeb
+            ? 'Pick a music folder on your computer and I’ll turn its songs into your own streaming library.'
+            : 'I’ll look through this phone for songs and turn them into your own streaming library.'
+          : isWeb
             ? 'Pick songs from your computer and I’ll turn them into your own streaming library.'
             : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
       </Text>
@@ -150,7 +155,7 @@ function EmptyState() {
           ) : (
             <>
               <Ionicons name="search" size={20} color={colors.onAccent} />
-              <Text style={styles.primaryText}>Scan my phone</Text>
+              <Text style={styles.primaryText}>{isWeb ? 'Scan a folder' : 'Scan my phone'}</Text>
             </>
           )}
         </Pressable>

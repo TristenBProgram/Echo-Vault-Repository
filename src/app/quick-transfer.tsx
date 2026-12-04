@@ -129,7 +129,9 @@ export default function QuickTransferScreen() {
           </Pressable>
           {library.canScan && (
             <Pressable onPress={library.scan} disabled={busy || library.scanning} style={styles.scanButton}>
-              <Text style={styles.scanText}>{library.scanning ? 'Scanning phone…' : 'Refresh songs already on my phone'}</Text>
+              <Text style={styles.scanText}>{ON_WEB
+                ? (library.scanning ? 'Scanning folder…' : 'Scan a folder for songs')
+                : (library.scanning ? 'Scanning phone…' : 'Refresh songs already on my phone')}</Text>
             </Pressable>
           )}
         </View>
