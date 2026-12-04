@@ -95,3 +95,13 @@ jobs:
           src/lib/__tests__/safePath.test.ts
           src/lib/__tests__/scannerLinkSafety.test.ts
           src/lib/__tests__/appPermissions.test.ts
+
+      # The server scanner's tests use REAL temp folders and REAL symlinks
+      # (link to a file outside, folder loop, file swapped for a link after the
+      # scan) through the Node FileSystemPort that opens with O_NOFOLLOW.
+      - name: Install services dependencies
+        run: npm ci --prefix services
+
+      - name: Run server scan security tests (real symlinks)
+        working-directory: services
+        run: npx tsx --test test/scan.test.ts
