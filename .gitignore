@@ -41,3 +41,11 @@ example
 # generated native folders
 /ios
 /android
+
+# Microservices backend (runtime data and its own dependencies)
+services/node_modules/
+services/data/
+
+# Local music folder mounted read-only into the library service (docker-compose.yml, MUSIC_DIRS)
+/music/
+dist-web/

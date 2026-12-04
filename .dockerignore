@@ -1,0 +1,13 @@
+# Docker build context for services/Dockerfile (built from the repository root).
+# Allow-list: send only what the backend image needs, never the app's
+# node_modules, native folders, local data or secrets.
+*
+!package.json
+!services/
+!src/types.ts
+!src/lib/format.ts
+!src/lib/tracks.ts
+!src/lib/playlists.ts
+!src/lib/recommendations.ts
+services/node_modules
+services/data

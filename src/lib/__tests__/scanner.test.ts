@@ -9,12 +9,12 @@
  *   4. npx jest src/lib/__tests__/scanner.test.ts --verbose
  *      (or `npm test` to run every suite)
  *
- * Expected: 16 tests pass. The Expo native modules (expo-media-library,
+ * Expected: every test passes. The Expo native modules (expo-media-library,
  * expo-file-system, expo-document-picker) are mocked below.
  */
 import { Platform } from 'react-native';
 import { requestPermissionsAsync } from 'expo-media-library';
-import { scanDevice } from '../scanner';
+import { scanDevice, validateMediaRows } from '../scanner';
 
 const mockExeForMetadata = jest.fn();
 const mockQuery = {
@@ -69,8 +69,12 @@ describe('scanDevice', () => {
     expect(mockQuery.limit).toHaveBeenCalledWith(10000);
   });
 
-  it('returns an empty track list when the device has no audio', async () => {
-    expect(await scanDevice()).toEqual({ ok: true, tracks: [] });
+  it('returns an empty track list and an all-zero report when the device has no audio', async () => {
+    expect(await scanDevice()).toEqual({
+      ok: true,
+      tracks: [],
+      report: { found: 0, added: 0, skipped: 0, errors: 0 },
+    });
   });
 
   it('converts media rows into device tracks', async () => {
@@ -159,9 +163,16 @@ describe('scanDevice', () => {
       expect(tracks.map(t => t.duration)).toEqual([200]);
     });
 
-    it('falls back to "Unknown" when a row has no filename', async () => {
-      const [track] = await scanTitles([{ id: '1', filename: null, duration: 200000 }]);
-      expect(track).toMatchObject({ title: 'Unknown', source: 'device' });
+    // Behaviour change: rows now go through AudioFileManager, which accepts a
+    // file only when its name has a supported audio extension. A row with no
+    // filename cannot be type-checked, so it is skipped instead of being
+    // added as "Unknown".
+    it('skips a row with no filename because its type cannot be validated', async () => {
+      const tracks = await scanTitles([
+        { id: '1', filename: null, duration: 200000 },
+        { id: '2', filename: 'A - Song.mp3', duration: 200000 },
+      ]);
+      expect(tracks.map(t => t.title)).toEqual(['Song']);
     });
 
     it('does not fail when the media store returns many rows', async () => {
@@ -171,6 +182,65 @@ describe('scanDevice', () => {
         duration: 200000,
       }));
       expect(await scanTitles(rows)).toHaveLength(10000);
+    });
+  });
+
+  describe('Scan Device validation of media-store rows (AudioFileManager)', () => {
+    const row = (id: string, filename: string | null, duration = 200000) => ({ id, filename, duration });
+
+    it('skips rows whose name is not a supported audio type', async () => {
+      mockExeForMetadata.mockResolvedValue([
+        row('1', 'A - Song.mp3'),
+        row('2', 'voice-memo.amr'),
+        row('3', 'notes.txt'),
+        row('4', 'A - Tune.FLAC'),
+      ]);
+      const result = await scanDevice();
+      expect(result.ok && result.tracks.map(t => t.id)).toEqual(['1', '4']);
+      expect(result.ok && result.report).toEqual({ found: 4, added: 2, skipped: 2, errors: 0 });
+    });
+
+    it('skips names longer than 255 characters', async () => {
+      const long = `${'x'.repeat(252)}.mp3`; // 256 characters
+      const ok = `${'x'.repeat(251)}.mp3`; // 255 characters
+      const { accepted } = validateMediaRows([row('1', long), row('2', ok)]);
+      expect(accepted.map(r => r.id)).toEqual(['2']);
+    });
+
+    it('blocks and logs names that are not one plain path segment (CWE-22/59)', () => {
+      const logger = { info: jest.fn(), warn: jest.fn() };
+      const { accepted, skipped } = validateMediaRows([
+        row('1', '../../data/evil.mp3'),
+        row('2', 'sub/dir.mp3'),
+        row('3', 'back\\slash.mp3'),
+        row('4', '..'),
+        row('5', 'nul\0.mp3'),
+        row('6', 'A - Fine.mp3'),
+      ], logger);
+      expect(accepted.map(r => r.id)).toEqual(['6']);
+      expect(skipped).toBe(5);
+      expect(logger.warn).toHaveBeenCalledTimes(5);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('[security]'), { id: '1' });
+    });
+
+    it('keeps two songs with the same file name in different folders', () => {
+      const { accepted } = validateMediaRows([
+        row('content://media/external/audio/media/1', 'Song.mp3'),
+        row('content://media/external/audio/media/2', 'Song.mp3'),
+      ]);
+      expect(accepted).toHaveLength(2);
+    });
+
+    it('drops a row seen twice with the same id', () => {
+      const { accepted, skipped } = validateMediaRows([row('1', 'Song.mp3'), row('1', 'Song.mp3')]);
+      expect(accepted).toHaveLength(1);
+      expect(skipped).toBe(1);
+    });
+
+    it('counts short clips as skipped in the report', async () => {
+      mockExeForMetadata.mockResolvedValue([row('1', 'A - Song.mp3'), row('2', 'beep.mp3', 2000)]);
+      const result = await scanDevice();
+      expect(result.ok && result.report).toEqual({ found: 2, added: 1, skipped: 1, errors: 0 });
     });
   });
 });
