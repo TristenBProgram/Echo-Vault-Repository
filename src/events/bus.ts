@@ -13,7 +13,13 @@
  *
  * Events (payloads in `AppEvents`):
  * - `track.played`           the player started a song                 (PlayerStore -> LibraryStore)
- * - `scan.completed`         a device scan finished successfully       (LibraryStore -> Logger)
+ * - `scan.completed`         a device or folder scan finished successfully (LibraryStore -> Logger)
+ *                            Payload { count, found, added, skipped, errors }:
+ *                              count   tracks the scan returned (kept for older listeners)
+ *                              found   files the scan looked at
+ *                              added   songs that were new to the library
+ *                              skipped files deliberately left out (wrong type, too short, unsafe path...)
+ *                              errors  files that could not be read or saved
  * - `playlist.changed`       a playlist was created/renamed/deleted/edited (PlaylistStore -> Logger)
  * - `playback.error`         a song failed to start or play            (PlayerStore -> Logger)
  *
@@ -32,7 +38,7 @@ import type { Track } from '../types';
 /** Every event the app can emit, mapped to its payload. */
 export type AppEvents = {
   'track.played': { trackId: string };
-  'scan.completed': { count: number };
+  'scan.completed': { count: number; found: number; added: number; skipped: number; errors: number };
   'playlist.changed': { playlistId: string; change: 'created' | 'renamed' | 'deleted' | 'tracks' };
   'playback.error': { trackId: string; message: string };
   'track.removed': { trackId: string };

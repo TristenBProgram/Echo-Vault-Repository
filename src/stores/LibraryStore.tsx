@@ -8,7 +8,12 @@
  * Event wiring (it never calls another store):
  * - listens  `track.played`          -> adds the song to recents and records the play
  * - listens  `track.durationLearned` -> stores the real song length
- * - emits    `scan.completed`        after a successful scan
+ * - emits    `scan.completed`        after a successful scan ({ count, found, added, skipped, errors })
+ *
+ * Scan reliability (99% monthly SLO): a scan always ends with a clear notice
+ * ("Scan finished: N songs added, M skipped." or "Scan failed. Your library is
+ * safe — try again later."); a cancelled folder pick shows nothing; and a
+ * failed scan never touches the library, so nothing is ever lost to a bad scan.
  * - emits    `track.removed`         when a song is removed (playlists/recs clean up)
  * - emits    `library.changed`       whenever songs or recents change, carrying both
  */
@@ -18,7 +23,8 @@ import { bus } from '../events/bus';
 import { logger } from '../adapters/logger';
 import * as media from '../adapters/mediaSource';
 import { diffById } from '../lib/diff';
-import { addRecent, mergeScan } from '../lib/tracks';
+import { SCAN_FAILED_NOTICE, scanFinishedNotice } from '../lib/scanNotice';
+import { addRecent, mergeFolderScan, mergeScan } from '../lib/tracks';
 import type { Track } from '../types';
 import { useRepositorySession } from './RepositoryProvider';
 
@@ -61,10 +67,24 @@ export function LibraryStoreProvider({ children }: { children: React.ReactNode }
   const runScan = useCallback(async (showNotice: boolean) => {
     setScanning(true);
     if (showNotice) setNotice(null);
-    const result = await media.scanDevice();
-    setScanning(false);
+    let result: media.ScanResult;
+    try {
+      result = await media.scanDevice();
+    } catch (e) {
+      // scanDevice never throws by contract; this guard keeps a broken
+      // adapter from leaving the spinner on or the store half-updated.
+      result = { ok: false, reason: 'error', message: e instanceof Error ? e.message : String(e) };
+    } finally {
+      setScanning(false);
+    }
 
     if (!result.ok) {
+      // Closing the folder picker is a choice, not a failure: no notice.
+      if (result.reason === 'cancelled') {
+        logger.info('scan.cancelled');
+        return;
+      }
+      // Failure path: the library state is deliberately NOT touched here.
       logger.warn('scan.failed', { reason: result.reason, message: result.message });
       if (!showNotice) return;
       if (result.reason === 'permission') {
@@ -72,16 +92,29 @@ export function LibraryStoreProvider({ children }: { children: React.ReactNode }
       } else if (result.reason === 'unsupported') {
         setNotice('iPhone doesn’t let apps scan for files. Tap “Add from Files” to pick your music.');
       } else {
-        setNotice(`Scan failed: ${result.message ?? 'unknown error'}`);
+        setNotice(SCAN_FAILED_NOTICE);
       }
       return;
     }
 
-    setTracks(prev => mergeScan(prev, result.tracks));
-    bus.emit('scan.completed', { count: result.tracks.length });
-    if (showNotice && result.tracks.length === 0) {
-      setNotice('No audio files found on this phone yet.');
-    }
+    const known = new Set(tracksRef.current.map(t => t.id));
+    const added = result.tracks.filter(t => !known.has(t.id)).length;
+    const report = result.report ?? { found: result.tracks.length, added: result.tracks.length, skipped: 0, errors: 0 };
+    const summary = {
+      count: result.tracks.length,
+      found: report.found,
+      added,
+      skipped: report.skipped,
+      errors: report.errors,
+    };
+
+    // Android's media store is the full truth about device songs, so its scan
+    // replaces them; a web folder scan only adds (it knows one folder).
+    const merge = Platform.OS === 'web' ? mergeFolderScan : mergeScan;
+    setTracks(prev => merge(prev, result.tracks));
+    logger.info('scan.finished', summary);
+    bus.emit('scan.completed', summary);
+    if (showNotice) setNotice(scanFinishedNotice(summary));
   }, []);
 
   // Take our slice of the saved library once it has loaded, then quietly

@@ -26,9 +26,9 @@ describe('event bus', () => {
     const offFirst = bus.on('scan.completed', () => calls.push('first'));
     bus.on('scan.completed', () => calls.push('second'));
 
-    bus.emit('scan.completed', { count: 1 });
+    bus.emit('scan.completed', { count: 1, found: 1, added: 1, skipped: 0, errors: 0 });
     offFirst();
-    bus.emit('scan.completed', { count: 2 });
+    bus.emit('scan.completed', { count: 2, found: 2, added: 2, skipped: 0, errors: 0 });
 
     expect(calls).toEqual(['first', 'second', 'second']);
   });
@@ -83,7 +83,7 @@ describe('logger', () => {
     bus.emit('playback.error', { trackId: 'a', message: 'nope' });
     bus.emit('library.changed', { tracks: [], recentIds: ['a'] });
     stop();
-    bus.emit('scan.completed', { count: 3 });
+    bus.emit('scan.completed', { count: 3, found: 3, added: 3, skipped: 0, errors: 0 });
 
     expect(info.mock.calls).toEqual([
       ['track.played', { trackId: 'a' }],

@@ -2,6 +2,7 @@ import {
   addRecent,
   groupArtists,
   MAX_RECENTS,
+  mergeFolderScan,
   mergeScan,
   recentlyAdded,
   resolveRecent,
@@ -75,6 +76,24 @@ describe('rowsToTracks', () => {
 
   it('returns nothing for no rows', () => {
     expect(rowsToTracks([])).toEqual([]);
+  });
+});
+
+describe('mergeFolderScan', () => {
+  it('adds new songs and never removes anything else', () => {
+    const device = makeTrack({ id: 'scan-abc', source: 'device' });
+    const imported = makeTrack({ id: 'webaudio:1', source: 'imported' });
+    const scanned = makeTrack({ id: 'webaudio:scan-x', source: 'imported' });
+    expect(ids(mergeFolderScan([device, imported], [scanned]))).toEqual(['scan-abc', 'webaudio:1', 'webaudio:scan-x']);
+    expect(ids(mergeFolderScan([device, imported], []))).toEqual(['scan-abc', 'webaudio:1']);
+  });
+
+  it('replaces a rescanned song in place and keeps its learned duration', () => {
+    const before = makeTrack({ id: 'webaudio:scan-x', uri: 'blob:old', duration: 215, source: 'imported' });
+    const again = makeTrack({ id: 'webaudio:scan-x', uri: 'blob:new', duration: 0, source: 'imported' });
+    const merged = mergeFolderScan([before], [again]);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toMatchObject({ uri: 'blob:new', duration: 215 });
   });
 });
 
