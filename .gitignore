@@ -48,3 +48,4 @@ services/data/
 
 # Local music folder mounted read-only into the library service (docker-compose.yml, MUSIC_DIRS)
 /music/
+dist-web/
