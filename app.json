@@ -70,7 +70,10 @@
       ],
       "expo-asset",
       "expo-sharing",
-      "munim-ffmpeg"
+      "munim-ffmpeg",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
