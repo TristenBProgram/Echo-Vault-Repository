@@ -441,8 +441,10 @@ export class AudioFileManager {
     }
 
     // Resolve the REAL path and re-check containment: lstat said "file", but
-    // the path could still reach outside via a hard link or a race with a
-    // swapped parent folder (time-of-check / time-of-use).
+    // the path could still reach outside through a parent folder swapped for a
+    // link after the walk (time-of-check / time-of-use). Hard links can't be
+    // detected this way (their real path is their own); the signature check
+    // below is their backstop, since a hard-linked non-audio file is rejected.
     const realPath = await this.fs.realpath(path);
     if (!isInsideAnyFolder(this.approvedRoots, realPath)) {
       this.logger.warn('[security] Blocked file resolving outside approved folders', {
