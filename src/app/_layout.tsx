@@ -2,6 +2,7 @@ import { DarkTheme, ThemeProvider } from 'expo-router/react-navigation';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { installCrashReporter } from '../adapters/crashReporter';
 import { logBusEvents } from '../adapters/logger';
 import { RepositoryProvider } from '../stores/RepositoryProvider';
 import { LibraryStoreProvider } from '../stores/LibraryStore';
@@ -11,6 +12,10 @@ import { PlayerStoreProvider } from '../stores/PlayerStore';
 import { colors } from '../theme';
 import { Platform } from 'react-native';
 import { UpdateAnnouncement } from '../components/UpdateAnnouncement';
+
+// Installed at module load (not in an effect) so errors thrown during the
+// very first render are caught too. Idempotent, so Fast Refresh is safe.
+installCrashReporter();
 
 const theme = {
   ...DarkTheme,
