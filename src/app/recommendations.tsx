@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -33,6 +33,10 @@ export default function RecommendationsScreen() {
     const hiddenIds = new Set(preferences.hiddenIds);
     return lib.tracks.filter(track => hiddenIds.has(track.id)).map(track => ({ track, reason: 'Hidden from recommendations' }));
   }, [lib.tracks, preferences.hiddenIds]);
+  const preferredArtists = useMemo(
+    () => new Set(preferences.preferredArtists.map(artist => artist.toLowerCase())),
+    [preferences.preferredArtists],
+  );
   const items = showHidden ? hidden : recommendations;
   const tracks = recommendations.map(item => item.track);
   const liked = new Set(preferences.likedIds);
@@ -71,6 +75,32 @@ export default function RecommendationsScreen() {
                   : modes.find(item => item.key === mode)!.description}
               </Text>
               <Text style={styles.note}>Only your downloaded music. Recommendations work offline.</Text>
+              {!showHidden && lib.artists.some(artist => artist.name.toLowerCase() !== 'unknown artist') && (
+                <View style={styles.artistPreferences}>
+                  <Text style={styles.note}>Choose artists to shape your mix. Any library artist can be selected.</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    <View style={styles.controls}>
+                      {lib.artists
+                        .filter(artist => artist.name.trim().toLowerCase() !== 'unknown artist')
+                        .map(artist => {
+                          const selected = preferredArtists.has(artist.name.trim().toLowerCase());
+                          return (
+                            <Pressable
+                              key={artist.name}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${selected ? 'Remove' : 'Add'} ${artist.name} ${selected ? 'from' : 'to'} preferred artists`}
+                              accessibilityState={{ selected }}
+                              onPress={() => lib.setPreferredArtist(artist.name, !selected)}
+                              style={[styles.chip, selected && styles.chipActive]}
+                            >
+                              <Text style={selected ? styles.buttonText : styles.chipText}>{artist.name}</Text>
+                            </Pressable>
+                          );
+                        })}
+                    </View>
+                  </ScrollView>
+                </View>
+              )}
               <View style={styles.controls}>
                 {modes.map(item => (
                   <Pressable
@@ -188,6 +218,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 32, fontWeight: '800' },
   body: { color: colors.textDim, fontSize: 15, lineHeight: 22 },
   note: { color: colors.textDim, fontSize: 12, lineHeight: 18 },
+  artistPreferences: { gap: spacing.sm },
   button: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm,
     backgroundColor: colors.accent, paddingHorizontal: 20, paddingVertical: 14, borderRadius: 999,

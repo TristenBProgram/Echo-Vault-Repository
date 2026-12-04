@@ -1,4 +1,9 @@
-import { recommendTracks, normalizePreferences, updateRecommendationFeedback } from '../recommendations';
+import {
+  recommendTracks,
+  normalizePreferences,
+  updatePreferredArtist,
+  updateRecommendationFeedback,
+} from '../recommendations';
 import { makeTrack } from '../testUtils';
 
 const pickIds = (tracks: ReturnType<typeof recommendTracks>) => tracks.map(item => item.track.id);
@@ -103,7 +108,7 @@ describe('recommendation preferences and modes', () => {
     makeTrack({ id: 'beta', artist: 'Beta' }),
     makeTrack({ id: 'hidden', artist: 'Gamma' }),
   ];
-  const preferences = { likedIds: ['liked'], hiddenIds: ['hidden'] };
+  const preferences = { likedIds: ['liked'], hiddenIds: ['hidden'], preferredArtists: [] };
 
   it('excludes hidden songs from every mode and refreshed mix', () => {
     for (const mode of ['personal', 'discover', 'liked'] as const) {
@@ -129,6 +134,18 @@ describe('recommendation preferences and modes', () => {
     expect(picks.find(pick => pick.track.id === 'beta')!.reason).toBe('From an artist you liked: Beta');
   });
 
+  it('uses a single preferred artist and removes the preference when deselected', () => {
+    const initial = normalizePreferences(null);
+    const selected = updatePreferredArtist(initial, 'Beta', true);
+    const picks = recommendTracks(tracks, [], 20, { preferences: selected });
+
+    expect(picks[0].track.artist).toBe('Beta');
+    expect(picks[0].reason).toBe('From an artist you chose: Beta');
+    expect(updatePreferredArtist(selected, 'Beta', false)).toEqual(initial);
+    expect(updatePreferredArtist(initial, 'Unknown Artist', true)).toEqual(initial);
+    expect(updatePreferredArtist(initial, '  ', true)).toEqual(initial);
+  });
+
   it('does not infer related artists from unknown metadata in likes', () => {
     const unknown = tracks.map(track => ({ ...track, artist: 'Unknown Artist' }));
     const picks = recommendTracks(unknown, [], 20, { preferences });
@@ -145,15 +162,31 @@ describe('recommendation preferences and modes', () => {
   });
 
   it('lets users like, unlike, hide, and restore without conflicting feedback', () => {
-    const initial = Object.freeze({ likedIds: [], hiddenIds: [] });
+    const initial = Object.freeze({ likedIds: [], hiddenIds: [], preferredArtists: ['Alpha'] });
     const liked = updateRecommendationFeedback(initial, 'liked', 'like');
-    expect(liked).toEqual({ likedIds: ['liked'], hiddenIds: [] });
+    expect(liked).toEqual({ likedIds: ['liked'], hiddenIds: [], preferredArtists: ['Alpha'] });
     expect(updateRecommendationFeedback(liked, 'liked', 'like')).toEqual(initial);
     const hidden = updateRecommendationFeedback(liked, 'liked', 'hide');
-    expect(hidden).toEqual({ likedIds: [], hiddenIds: ['liked'] });
+    expect(hidden).toEqual({ likedIds: [], hiddenIds: ['liked'], preferredArtists: ['Alpha'] });
     expect(updateRecommendationFeedback(hidden, 'liked', 'restore')).toEqual(initial);
     expect(updateRecommendationFeedback(hidden, 'liked', 'like')).toEqual(liked);
     expect(updateRecommendationFeedback(hidden, 'liked', 'hide')).toEqual(hidden);
+  });
+
+  it('supports selecting every library artist without duplicate picks', () => {
+    const library = Array.from({ length: 30 }, (_, index) =>
+      makeTrack({ id: `song-${index}`, artist: `Artist ${index}` }),
+    );
+    const preferences = library.reduce(
+      (current, track) => updatePreferredArtist(current, track.artist, true),
+      normalizePreferences(null),
+    );
+    const picks = recommendTracks(library, [], 20, { preferences });
+
+    expect(preferences.preferredArtists).toHaveLength(library.length);
+    expect(picks).toHaveLength(20);
+    expect(new Set(pickIds(picks)).size).toBe(20);
+    expect(picks.every(pick => preferences.preferredArtists.includes(pick.track.artist))).toBe(true);
   });
 
   it('starts a refreshed mix with a different song, even in a two-song library', () => {
@@ -168,16 +201,23 @@ describe('recommendation preferences and modes', () => {
   });
 
   it('normalizes missing, malformed, duplicate, and conflicting persisted feedback', () => {
-    expect(normalizePreferences(null)).toEqual({ likedIds: [], hiddenIds: [] });
+    expect(normalizePreferences(null)).toEqual({ likedIds: [], hiddenIds: [], preferredArtists: [] });
     expect(normalizePreferences({ likedIds: ['a', 'a', 3, null, '', 'b'], hiddenIds: ['b', 'b'] }))
-      .toEqual({ likedIds: ['a'], hiddenIds: ['b'] });
-    expect(normalizePreferences({ likedIds: 'a', hiddenIds: {} })).toEqual({ likedIds: [], hiddenIds: [] });
+      .toEqual({ likedIds: ['a'], hiddenIds: ['b'], preferredArtists: [] });
+    expect(normalizePreferences({
+      likedIds: 'a', hiddenIds: {}, preferredArtists: [' Alpha ', 'alpha', '', 'Unknown Artist', 3],
+    })).toEqual({ likedIds: [], hiddenIds: [], preferredArtists: ['Alpha'] });
+    for (const invalid of [undefined, true, false, 1, 'artist', [], ['artist']]) {
+      expect(normalizePreferences(invalid)).toEqual({ likedIds: [], hiddenIds: [], preferredArtists: [] });
+    }
   });
 
   it('ignores likes for deleted tracks and can recover an all-hidden library', () => {
-    expect(recommendTracks(tracks, [], 20, { preferences: { likedIds: ['gone'], hiddenIds: [] } }))
+    expect(recommendTracks(tracks, [], 20, {
+      preferences: { likedIds: ['gone'], hiddenIds: [], preferredArtists: [] },
+    }))
       .toEqual(recommendTracks(tracks, []));
-    const allHidden = { likedIds: [], hiddenIds: tracks.map(track => track.id) };
+    const allHidden = { likedIds: [], hiddenIds: tracks.map(track => track.id), preferredArtists: [] };
     expect(recommendTracks(tracks, [], 20, { preferences: allHidden })).toEqual([]);
     const restored = updateRecommendationFeedback(allHidden, 'recent', 'restore');
     expect(pickIds(recommendTracks(tracks, [], 20, { preferences: restored }))).toEqual(['recent']);

@@ -1,5 +1,10 @@
 import { loadSavedState, saveState, type SavedState } from '../storage';
-import { recommendTracks, normalizePreferences, updateRecommendationFeedback } from '../recommendations';
+import {
+  recommendTracks,
+  normalizePreferences,
+  updatePreferredArtist,
+  updateRecommendationFeedback,
+} from '../recommendations';
 import { addRecent, mergeScan } from '../tracks';
 import { getPlaylistTracks } from '../playlists';
 import { makeTrack } from '../testUtils';
@@ -30,7 +35,7 @@ it('loads pre-organizer libraries without losing recommendation history', async 
   const saved = await loadSavedState();
   expect(saved).toEqual({
     tracks, recentIds: ['played'], playlists: [],
-    recommendationPreferences: { likedIds: [], hiddenIds: [] },
+    recommendationPreferences: { likedIds: [], hiddenIds: [], preferredArtists: [] },
   });
   expect(recommendTracks(saved!.tracks, saved!.recentIds)[0].track.id).toBe('next');
 });
@@ -39,7 +44,9 @@ it('preserves playlists and recommendation history together across saving and lo
   const state: SavedState = {
     tracks: [makeTrack({ id: 'played' }), makeTrack({ id: 'next' })],
     recentIds: ['played'],
-    recommendationPreferences: { likedIds: ['next'], hiddenIds: ['played'] },
+    recommendationPreferences: {
+      likedIds: ['next'], hiddenIds: ['played'], preferredArtists: ['Artist'],
+    },
     playlists: [{
       id: 'playlist', name: 'Favorites', category: 'Favorites',
       trackIds: ['next', 'played'], createdAt: 1, updatedAt: 2,
@@ -79,6 +86,7 @@ it('keeps listening and feedback effective after a restart and device rescan', a
   let preferences = normalizePreferences(null);
   preferences = updateRecommendationFeedback(preferences, 'related', 'like');
   preferences = updateRecommendationFeedback(preferences, 'hidden', 'hide');
+  preferences = updatePreferredArtist(preferences, 'Alpha', true);
   saveState({ tracks, recentIds: addRecent([], 'played'), playlists: [], recommendationPreferences: preferences });
 
   const saved = (await loadSavedState())!;
@@ -111,7 +119,9 @@ it('recovers malformed saved feedback without discarding the library or playlist
   }));
   const saved = (await loadSavedState())!;
   expect(saved.tracks).toEqual(tracks);
-  expect(saved.recommendationPreferences).toEqual({ likedIds: ['a'], hiddenIds: ['b'] });
+  expect(saved.recommendationPreferences).toEqual({
+    likedIds: ['a'], hiddenIds: ['b'], preferredArtists: [],
+  });
   expect(recommendTracks(saved.tracks, saved.recentIds, 20, { preferences: saved.recommendationPreferences })
     .map(pick => pick.track.id)).toEqual(['a']);
 });

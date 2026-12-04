@@ -168,6 +168,8 @@ Inside **For you**, choose a listening mode:
 - **Discover:** only includes downloads outside your last 20 distinct listens. This explores your own library, not an online catalog.
 - **Liked songs:** builds a mix from songs you have liked.
 
+Select any artist chip in **For you** to give that artist more weight; tap it again to remove the preference. Artist choices are saved locally, and every artist in your library can be selected.
+
 Tap the **heart** under a recommendation to like or unlike it. Likes also increase interest in other songs by that artist. Tap the **eye-off** icon to hide a song from every recommendation mode. **Hidden songs → Restore** makes it eligible again. Feedback is saved locally across restarts; hiding a song never deletes the file or changes the queue already playing.
 
 Tap **New mix** to rerank recommendations and start with a different song when at least two are available. **Play mix** starts the displayed mix; it stays in the playback queue while you browse other modes or update feedback. All modes show up to 20 songs.
@@ -258,19 +260,19 @@ The pipeline follows [Expo's GitHub Actions update guidance](https://docs.expo.d
 
 ### Feature architecture and acceptance evidence
 
-Music recommendations run entirely on the device. `src/lib/recommendations.ts` ranks library tracks using recent artist interest, explicit likes, novelty, and an artist repetition penalty. It produces deterministic results for the same inputs and mix variant. `LibraryContext` connects this pure logic to listening history and saved feedback; `src/lib/storage.ts` persists them with the library and playlists. `src/app/recommendations.tsx` displays the mix and sends feedback and playback actions to their providers.
+Music recommendations run entirely on the device. `src/lib/recommendations.ts` ranks library tracks using recent artist interest, explicitly selected artists, likes, novelty, and an artist repetition penalty. It produces deterministic results for the same inputs and mix variant. `LibraryContext` connects this pure logic to listening history and saved feedback; `src/lib/storage.ts` persists them with the library and playlists. `src/app/recommendations.tsx` displays the mix and sends preference, feedback, and playback actions to their providers.
 
 | Acceptance criterion | Automated evidence | Device demonstration |
 | --- | --- | --- |
 | First-time users get unique downloads with artist variety, capped at 20 | `recommendations.test.ts` cold start, diversity, limits | Import songs, open For you |
-| Recent listening and likes influence suggestions with explanations | `recommendations.test.ts` recency, artist matching, likes | Play a song, like another, inspect explanations |
+| Recent listening, selected artists, and likes influence suggestions with explanations | `recommendations.test.ts` recency, selected artist, likes | Select an artist, play a song, like another, inspect explanations |
 | Discover excludes the last 20 distinct listens | Recommendation mode tests and `storage.test.ts` history boundary | Play a song, switch to Discover |
 | Hidden songs disappear in every mode and can be restored | Recommendation feedback and all-hidden recovery tests | Hide a pick, open Hidden songs, restore it |
 | Feedback survives restart and stale/deleted tracks are excluded | `storage.test.ts` restart, rescan, malformed feedback, playlist coexistence | Restart app and verify feedback remains |
 | Refresh changes the first pick when two or more songs are available | Recommendation refresh tests | Tap New mix |
 | Mix playback uses the displayed order and works offline | Queue unit tests cover queue behavior; screen wiring needs device verification | Enable airplane mode after update delivery, Play mix, skip forward |
 
-Run `npm run validate` for lint, typecheck, the entire test suite with the recommendation coverage gate, and exports for both mobile platforms. Coverage describes the ranking module only; it does not measure screen, native playback, or device behavior. File-system calls are mocked in persistence tests, so device restart testing remains necessary. Web static export is outside this mobile gate: the current audio provider requires browser audio APIs during server rendering and needs separate work before web static deployment.
+Run `npm run validate` for lint, typecheck, the entire test suite with the recommendation coverage gate, and exports for both mobile platforms. Coverage describes the ranking module only; it does not measure screen, native playback, or device behavior. File-system calls are mocked in persistence tests, so device restart testing remains necessary. Web static export is outside this mobile gate; the app defers web rendering until browser hydration, stores library metadata in localStorage, and stores imported audio in IndexedDB. Device scanning remains mobile-only.
 
 ### Fifteen minute live review plan
 

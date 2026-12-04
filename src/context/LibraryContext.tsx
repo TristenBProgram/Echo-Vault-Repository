@@ -12,7 +12,7 @@ import { Platform } from 'react-native';
 import { deleteImportedFile, importFromFiles, scanDevice } from '../lib/scanner';
 import { loadSavedState, saveState } from '../lib/storage';
 import {
-  recommendTracks, normalizePreferences, updateRecommendationFeedback,
+  recommendTracks, normalizePreferences, updatePreferredArtist, updateRecommendationFeedback,
   type Recommendation, type RecommendationOptions, type RecommendationPreferences,
 } from '../lib/recommendations';
 import {
@@ -45,6 +45,7 @@ type LibraryContextValue = {
   recommendationPreferences: RecommendationPreferences;
   getRecommendations: (options?: RecommendationOptions) => Recommendation[];
   recommendationFeedback: (id: string, action: 'like' | 'hide' | 'restore') => void;
+  setPreferredArtist: (artist: string, selected: boolean) => void;
   ready: boolean;
   scanning: boolean;
   /** Human-readable message from the last scan, if something went wrong. */
@@ -147,8 +148,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   const importFiles = useCallback(async () => {
     setNotice(null);
-    const added = await importFromFiles();
-    if (added.length) setTracks(prev => [...prev, ...added]);
+    try {
+      const added = await importFromFiles();
+      if (added.length) setTracks(prev => [...prev, ...added]);
+    } catch (e) {
+      setNotice(`Import failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
   }, []);
 
   const removeTrack = useCallback((id: string) => {
@@ -159,6 +164,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     });
     setRecentIds(prev => prev.filter(x => x !== id));
     setRecommendationPreferences(prev => ({
+      ...prev,
       likedIds: prev.likedIds.filter(value => value !== id),
       hiddenIds: prev.hiddenIds.filter(value => value !== id),
     }));
@@ -182,6 +188,9 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     if (!tracks.some(track => track.id === id)) return;
     setRecommendationPreferences(prev => updateRecommendationFeedback(prev, id, action));
   }, [tracks]);
+  const setPreferredArtist = useCallback((artist: string, selected: boolean) => {
+    setRecommendationPreferences(prev => updatePreferredArtist(prev, artist, selected));
+  }, []);
 
   // Create a new playlist
   const createNewPlaylist = useCallback((
@@ -262,6 +271,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
       recommendationPreferences,
       getRecommendations,
       recommendationFeedback,
+      setPreferredArtist,
       ready,
       scanning,
       notice,
@@ -288,6 +298,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     recommendationPreferences,
     getRecommendations,
     recommendationFeedback,
+    setPreferredArtist,
     ready,
     scanning,
     notice,

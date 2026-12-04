@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import type { DocumentPickerAsset } from 'expo-document-picker';
 import { Directory, File, Paths } from 'expo-file-system';
 import {
   AssetField,
@@ -10,6 +11,13 @@ import {
 import type { Track } from '../types';
 import { parseFilename } from './format';
 import { rowsToTracks } from './tracks';
+import {
+  createBrowserAudioId,
+  deleteBrowserAudio,
+  getBrowserAudioUri,
+  isBrowserAudioId,
+  saveBrowserAudio,
+} from './browserAudioStorage';
 
 export type ScanResult =
   | { ok: true; tracks: Track[] }
@@ -48,8 +56,10 @@ export async function importFromFiles(): Promise<Track[]> {
     type: 'audio/*',
     multiple: true,
     copyToCacheDirectory: true,
+    base64: Platform.OS === 'web' ? false : undefined,
   });
   if (result.canceled) return [];
+  if (Platform.OS === 'web') return importBrowserAudio(result.assets);
 
   const musicDir = new Directory(Paths.document, 'music');
   if (!musicDir.exists) musicDir.create();
@@ -78,9 +88,55 @@ export async function importFromFiles(): Promise<Track[]> {
   return tracks;
 }
 
+async function importBrowserAudio(assets: DocumentPickerAsset[]): Promise<Track[]> {
+  const savedIds: string[] = [];
+  const tracks: Track[] = [];
+
+  try {
+    for (const asset of assets) {
+      if (!asset.file) throw new Error(`The browser did not provide file data for "${asset.name}".`);
+      const id = createBrowserAudioId();
+      savedIds.push(id);
+      await saveBrowserAudio(id, asset.file);
+
+      const uri = await getBrowserAudioUri(id);
+      if (!uri) throw new Error(`Could not load "${asset.name}" after saving it.`);
+      const { title, artist } = parseFilename(asset.name);
+      tracks.push({
+        id,
+        uri,
+        title,
+        artist,
+        duration: 0,
+        addedAt: asset.lastModified || Date.now(),
+        source: 'imported',
+      });
+    }
+    return tracks;
+  } catch (error) {
+    await Promise.all(savedIds.map(async id => {
+      try {
+        await deleteBrowserAudio(id);
+      } catch (cleanupError) {
+        console.warn('Could not clean up an incomplete browser audio import', id, cleanupError);
+      }
+    }));
+    throw error;
+  }
+}
+
 /** Deletes an imported file's copy from app storage. */
 export function deleteImportedFile(track: Track) {
   if (track.source !== 'imported') return;
+  if (Platform.OS === 'web') {
+    if (isBrowserAudioId(track.id)) {
+      void deleteBrowserAudio(track.id).catch(error => {
+        console.warn('Could not delete browser audio', track.id, error);
+      });
+    }
+    return;
+  }
+
   try {
     const f = new File(track.uri);
     if (f.exists) f.delete();
