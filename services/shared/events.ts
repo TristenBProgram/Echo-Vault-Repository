@@ -18,6 +18,8 @@ export type EventMap = {
   'track.played': { trackId: string };
   /** Playlist: a playlist was created, changed or deleted. */
   'playlist.changed': { playlistId: string; change: 'upserted' | 'renamed' | 'tracks' | 'deleted' };
+  /** Library: a scan of the music folders finished (counts only; no paths). */
+  'scan.completed': { found: number; added: number; skipped: number; errors: number };
 };
 
 export type EventType = keyof EventMap;

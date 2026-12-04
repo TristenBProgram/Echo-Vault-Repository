@@ -7,7 +7,7 @@
  *   1. CORS (preflight answers + headers on every response)
  *   2. GET /api/v1/health - aggregated health of all services
  *   3. POST /internal/events - the event bus
- *   4. /api/v1/{tracks,recents,playlists,recommendations}* - reverse proxy
+ *   4. /api/v1/{tracks,recents,scans,playlists,recommendations}* - reverse proxy
  *   5. anything else - 404 JSON
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';

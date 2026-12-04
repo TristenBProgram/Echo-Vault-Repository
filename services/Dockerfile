@@ -30,7 +30,9 @@ RUN npm ci --include=dev --no-audit --no-fund && npm cache clean --force
 # package.json so Node resolves them exactly as it does in the repository).
 COPY package.json /app/package.json
 COPY src/types.ts /app/src/types.ts
-COPY src/lib/format.ts src/lib/tracks.ts src/lib/playlists.ts src/lib/recommendations.ts /app/src/lib/
+COPY src/lib/format.ts src/lib/tracks.ts src/lib/playlists.ts src/lib/recommendations.ts \
+     src/lib/audioFileManager.ts src/lib/audioSignature.ts src/lib/safePath.ts src/lib/scanConfig.ts \
+     /app/src/lib/
 
 # The services themselves.
 COPY services/ ./

@@ -17,6 +17,7 @@ import {
   requireObject,
   requireString,
 } from '../shared/validation';
+import type { ScanService } from './scanService';
 import { audioUri, type LibraryService, type TrackInput, type TrackPatch } from './service';
 
 const SOURCES: readonly Track['source'][] = ['device', 'imported'];
@@ -64,8 +65,25 @@ function parseAudioContentType(req: Request): string {
   return header!.trim().slice(0, 200);
 }
 
+/**
+ * Validates the body of `POST /scans`: `{}` / no body scans every approved
+ * folder; `directory`, when present, must be a non-empty string (the scanner
+ * then checks it is an absolute folder inside an approved root).
+ */
+function parseScanBody(raw: unknown): string | undefined {
+  if (raw === undefined) return undefined;
+  const body = requireObject(raw);
+  if (!('directory' in body)) return undefined;
+  const directory = body.directory;
+  if (typeof directory !== 'string' || directory.trim() === '') {
+    throw badRequest('directory must be a non-empty absolute folder path', 'invalid_path');
+  }
+  if (directory.length > URI_MAX) throw badRequest(`directory must be at most ${URI_MAX} characters`, 'invalid_path');
+  return directory;
+}
+
 /** Builds the `/api/v1` router of the library service. */
-export function libraryRoutes(service: LibraryService): Router {
+export function libraryRoutes(service: LibraryService, scans: ScanService): Router {
   const router = Router();
 
   // GET /tracks -> 200 Track[] (newest addedAt first)
@@ -126,6 +144,18 @@ export function libraryRoutes(service: LibraryService): Router {
     await service.recordPlay(parseId(req.params.id));
     res.status(204).end();
   }));
+
+  // POST /scans  body: { directory?: string } (default: every approved music folder)
+  // -> 200 report { found, added, skipped[], errors[], foldersVisited, durationMs }
+  //  | 400 invalid_path | 403 restricted | 404 not_found | 409 scan_in_progress | 503 scanning_disabled
+  router.post('/scans', asyncRoute(async (req, res) => {
+    res.json(await scans.scan(parseScanBody(req.body)));
+  }));
+
+  // GET /scans/latest -> 200 last report (persisted) | 404 no_scan
+  router.get('/scans/latest', (_req, res) => {
+    res.json(scans.latest());
+  });
 
   // GET /recents -> 200 string[] (track ids, newest first)
   router.get('/recents', (_req, res) => {

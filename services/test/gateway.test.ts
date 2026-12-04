@@ -6,6 +6,8 @@
  */
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import type { GatewayConfig } from '../gateway/config';
 import { routeFor } from '../gateway/config';
@@ -19,7 +21,11 @@ import { api, enc, serve, tempDir, trackBody, waitFor } from './helpers';
 
 describe('api gateway', () => {
   const config: GatewayConfig = { services: { library: '', playlist: '', recommendation: '' }, corsOrigin: '*' };
-  const dirs = [tempDir('gw-lib'), tempDir('gw-pl'), tempDir('gw-rec')];
+  const dirs = [tempDir('gw-lib'), tempDir('gw-pl'), tempDir('gw-rec'), tempDir('gw-music')];
+  // One real MP3 (ID3 header) in the library's approved music folder.
+  const music = path.join(realpathSync(dirs[3].dir), 'music');
+  mkdirSync(music);
+  writeFileSync(path.join(music, 'Gateway Artist - Scanned.mp3'), Buffer.from('ID3\x04\x00\x00\x00\x00\x00\x00 audio', 'latin1'));
   let gateway: Running;
   let lib: Running;
   let pl: Running;
@@ -31,7 +37,7 @@ describe('api gateway', () => {
     // its config is read per request, so the service URLs are filled in after.
     gateway = await listen(createGateway(config, createLogger('gateway')), 0);
     const common = { gatewayUrl: gateway.url };
-    lib = await serve(await createLibraryApp({ ...common, dataDir: dirs[0].dir }));
+    lib = await serve(await createLibraryApp({ ...common, dataDir: dirs[0].dir, musicDirs: music }));
     pl = await serve(await createPlaylistApp({ ...common, dataDir: dirs[1].dir }));
     rec = await serve(await createRecommendationApp({ ...common, dataDir: dirs[2].dir, libraryUrl: lib.url }));
     config.services = { library: lib.url, playlist: pl.url, recommendation: rec.url };
@@ -46,6 +52,9 @@ describe('api gateway', () => {
     assert.equal(routeFor('/api/v1/tracks/a%2Fb/audio'), 'library');
     assert.equal(routeFor('/api/v1/recents'), 'library');
     assert.equal(routeFor('/api/v1/recents/x'), undefined);
+    assert.equal(routeFor('/api/v1/scans'), 'library');
+    assert.equal(routeFor('/api/v1/scans/latest'), 'library');
+    assert.equal(routeFor('/api/v1/scansX'), undefined);
     assert.equal(routeFor('/api/v1/playlists/p/tracks'), 'playlist');
     assert.equal(routeFor('/api/v1/recommendations/preferences'), 'recommendation');
     assert.equal(routeFor('/api/v1/tracksX'), undefined);
@@ -150,6 +159,23 @@ describe('api gateway', () => {
       assert.equal(res.status, 404, path);
       assert.equal(res.body.error.code, 'not_found');
     }
+  });
+
+  it('proxies /api/v1/scans to the library: scan, report, stream', async () => {
+    const res = await api(base(), '/scans', { method: 'POST', body: {} });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.found, 1);
+    assert.equal(res.body.added, 1);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*');
+    assert.deepEqual((await api(base(), '/scans/latest')).body, res.body);
+    const outside = await api(base(), '/scans', { method: 'POST', body: { directory: '/etc' } });
+    assert.equal(outside.status, 403);
+
+    const track = ((await api(base(), '/tracks')).body as { id: string; title: string; source: string }[]).find(t => t.source === 'device')!;
+    assert.equal(track.title, 'Scanned');
+    const part = await fetch(`${base()}/tracks/${enc(track.id)}/audio`, { headers: { Range: 'bytes=0-2' } });
+    assert.equal(part.status, 206);
+    assert.equal(await part.text(), 'ID3');
   });
 
   it('reports degraded health and 502 when a service is down', async () => {

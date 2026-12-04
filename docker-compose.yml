@@ -9,6 +9,9 @@
 # the compose network by service name (http://library:4001, ...). Each data
 # service keeps its data in its own named volume, mounted at DATA_DIR=/data.
 #
+# Scanning: put songs in ./music next to this file (it is gitignored), then
+# `curl -X POST http://localhost:4000/api/v1/scans`.
+#
 # Note: the gateway's /internal/events (event bus) is reachable on the
 # published port. That's fine for local use; restrict it (network policy or a
 # shared secret) before exposing the gateway on a public network.
@@ -54,8 +57,12 @@ services:
       <<: *common-env
       SERVICE: library
       PORT: "4001"
+      MUSIC_DIRS: /music              # folders POST /api/v1/scans may scan (path-delimiter separated)
     volumes:
       - library-data:/data            # tracks, uploaded audio, recents
+      # Your music, READ-ONLY: the service can list and stream it but can never
+      # change or delete it. Symlinks inside are skipped, never followed (CWE-59).
+      - ./music:/music:ro
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/api/v1/health"]
       interval: 10s

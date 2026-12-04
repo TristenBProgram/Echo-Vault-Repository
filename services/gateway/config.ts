@@ -20,19 +20,22 @@ export type GatewayConfig = {
 export const ROUTES: readonly { prefix: string; exact?: boolean; service: ServiceName }[] = [
   { prefix: '/api/v1/tracks', service: 'library' },
   { prefix: '/api/v1/recents', exact: true, service: 'library' },
+  { prefix: '/api/v1/scans', service: 'library' },
   { prefix: '/api/v1/playlists', service: 'playlist' },
   { prefix: '/api/v1/recommendations', service: 'recommendation' },
 ];
 
 /**
  * Event subscriptions: which services receive which event types.
- * Types without subscribers (`track.played`, `playlist.changed`) are only
+ * Types without subscribers (`track.played`, `playlist.changed`,
+ * `scan.completed`) are only
  * logged by the bus today; adding a subscriber is a one-line change here.
  */
 export const SUBSCRIPTIONS: Readonly<Record<string, readonly ServiceName[]>> = {
   'track.deleted': ['playlist', 'recommendation'],
   'track.played': [],
   'playlist.changed': [],
+  'scan.completed': [],
 };
 
 /** Finds the owning service for a request path (matched on segment boundaries). */

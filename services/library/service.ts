@@ -6,9 +6,16 @@
  * persists). It applies the app's own rules (`addRecent`, `MAX_RECENTS`) and
  * publishes `track.deleted` / `track.played` events to the gateway's bus so
  * other services can react without the library knowing who they are.
+ *
+ * Audio comes from one of two places: an upload (stored by the service under
+ * a hashed name) or a file found by scanning an approved music folder (left
+ * where it is; see scanService.ts). Scanned files are re-validated on EVERY
+ * read (CWE-59): still their own real path, still inside an approved folder,
+ * opened with O_NOFOLLOW, and still the inode the scan accepted.
  */
 import { createReadStream, createWriteStream, type ReadStream } from 'node:fs';
 import { rename, rm, stat } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -16,6 +23,8 @@ import { addRecent, MAX_RECENTS, type Track } from '../shared/domain';
 import { badRequest, HttpError, notFound, payloadTooLarge } from '../shared/errors';
 import type { Publisher } from '../shared/events';
 import { API_BASE } from '../shared/http';
+import type { Logger } from '../shared/logger';
+import { openScannedFile } from './nodeFileSystem';
 import { parseRange } from './range';
 import type { LibraryStore } from './store';
 
@@ -44,6 +53,16 @@ function tooLargeAndClose(message: string): HttpError {
   return new HttpError(error.status, error.code, error.message, { Connection: 'close' });
 }
 
+/** fs error codes that mean "the file changed into something we must not read" (logged as [security]). */
+const TAMPER_CODES: ReadonlySet<string> = new Set(['ELOOP', 'ESTALE', 'EACCES', 'EINVAL', 'EPERM']);
+
+/** Extra dependencies of the service (all optional for tests that don't scan). */
+export type LibraryServiceOptions = {
+  /** Canonical approved music folders; scanned audio is only served from inside them. */
+  musicRoots?: readonly string[];
+  logger?: Logger;
+};
+
 /** The public URL path of a track's uploaded audio. */
 export function audioUri(id: string): string {
   return `${API_BASE}/tracks/${encodeURIComponent(id)}/audio`;
@@ -55,6 +74,7 @@ export class LibraryService {
     private readonly store: LibraryStore,
     private readonly publish: Publisher,
     private readonly maxAudioBytes = MAX_AUDIO_BYTES,
+    private readonly options: LibraryServiceOptions = {},
   ) {}
 
   /** All tracks, newest `addedAt` first (ties broken by id for stability). */
@@ -76,15 +96,18 @@ export class LibraryService {
   async upsertTrack(input: TrackInput): Promise<{ track: Track; created: boolean }> {
     const created = !this.store.getTrack(input.id);
     const hasAudio = !!this.store.getAudio(input.id);
+    // A scanned track's audio location is owned by the server: clients may
+    // rename it or teach it a duration, but never re-point or re-label it.
+    const scanned = !!this.store.getScanned(input.id);
     const track: Track = {
       id: input.id,
-      uri: hasAudio || !input.uri ? audioUri(input.id) : input.uri,
+      uri: hasAudio || scanned || !input.uri ? audioUri(input.id) : input.uri,
       ...(input.fileName !== undefined ? { fileName: input.fileName } : {}),
       title: input.title,
       artist: input.artist,
       duration: input.duration,
       addedAt: input.addedAt,
-      source: input.source,
+      source: scanned ? 'device' : input.source,
     };
     this.store.setTrack(track);
     await this.store.save();
@@ -102,11 +125,14 @@ export class LibraryService {
   /**
    * Deletes a track, its audio and its recents entry, then publishes
    * `track.deleted` so playlists and preferences drop the id too.
+   * For a scanned track only the library entry goes: the user's file in the
+   * music folder is never deleted (the service only ever opens it read-only).
    */
   async deleteTrack(id: string): Promise<void> {
     this.getTrack(id);
     this.store.deleteTrack(id);
     this.store.recents = this.store.recents.filter(recent => recent !== id);
+    this.store.forgetScanned(id);
     await this.store.deleteAudio(id);
     await this.store.save();
     this.publish('track.deleted', { trackId: id });
@@ -122,6 +148,9 @@ export class LibraryService {
    */
   async saveAudio(id: string, contentType: string, body: Readable, declaredLength?: number): Promise<void> {
     const track = this.getTrack(id);
+    if (this.store.getScanned(id)) {
+      throw new HttpError(409, 'scanned_track', 'This track was found by a scan; its audio is read from the music folder');
+    }
     const limitMessage = `Audio must be at most ${this.maxAudioBytes} bytes`;
     if (declaredLength !== undefined && declaredLength > this.maxAudioBytes) throw tooLargeAndClose(limitMessage);
 
@@ -168,6 +197,7 @@ export class LibraryService {
    */
   async openAudio(id: string, rangeHeader: string | undefined): Promise<AudioResponse> {
     this.getTrack(id);
+    if (this.store.getScanned(id)) return this.openScannedAudio(id, rangeHeader);
     const record = this.store.getAudio(id);
     if (!record) throw notFound(`Track ${JSON.stringify(id)} has no uploaded audio`, 'audio_not_found');
     const file = this.store.audioPath(record.file);
@@ -198,6 +228,53 @@ export class LibraryService {
       };
     }
     return { status: 200, headers: { ...headers, 'Content-Length': String(size) }, stream: createReadStream(file) };
+  }
+
+  /**
+   * Streams a scanned track straight from the music folder, re-validating the
+   * file first (see nodeFileSystem.openScannedFile). Anything suspicious is a
+   * plain 404 for the client and a `[security]` line in the log.
+   */
+  private async openScannedAudio(id: string, rangeHeader: string | undefined): Promise<AudioResponse> {
+    const record = this.store.getScanned(id)!;
+    let handle: FileHandle;
+    let size: number;
+    try {
+      ({ handle, size } = await openScannedFile(record.path, record.fileId, this.options.musicRoots ?? []));
+    } catch (error) {
+      const code = (error as { code?: string }).code ?? 'UNKNOWN';
+      const log = this.options.logger;
+      if (TAMPER_CODES.has(code)) log?.warn('[security] Refused to stream a scanned file that changed or left the music folders', { trackId: id, code });
+      else log?.warn('scanned audio unavailable', { trackId: id, code });
+      throw notFound('Audio for this track is no longer available; scan the music folder again', 'audio_not_found');
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': record.contentType,
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-cache',
+    };
+    const range = parseRange(rangeHeader, size);
+    if (range.kind === 'unsatisfiable') {
+      await handle.close();
+      throw new HttpError(416, 'range_not_satisfiable', `Range ${JSON.stringify(rangeHeader)} is not satisfiable for ${size} bytes`, {
+        'Content-Range': `bytes */${size}`,
+        'Accept-Ranges': 'bytes',
+      });
+    }
+    // Reads go through the verified handle (never the path again), so the bytes
+    // served are from the inode that was checked. The stream closes the handle.
+    if (range.kind === 'partial') {
+      return {
+        status: 206,
+        headers: {
+          ...headers,
+          'Content-Range': `bytes ${range.start}-${range.end}/${size}`,
+          'Content-Length': String(range.end - range.start + 1),
+        },
+        stream: handle.createReadStream({ start: range.start, end: range.end }),
+      };
+    }
+    return { status: 200, headers: { ...headers, 'Content-Length': String(size) }, stream: handle.createReadStream() };
   }
 
   /** Records a play with the app's `addRecent` rule and publishes `track.played`. */

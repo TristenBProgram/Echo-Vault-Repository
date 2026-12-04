@@ -26,7 +26,11 @@
     "../src/lib/format.ts",
     "../src/lib/tracks.ts",
     "../src/lib/playlists.ts",
-    "../src/lib/recommendations.ts"
+    "../src/lib/recommendations.ts",
+    "../src/lib/audioFileManager.ts",
+    "../src/lib/audioSignature.ts",
+    "../src/lib/safePath.ts",
+    "../src/lib/scanConfig.ts"
   ],
   "exclude": ["node_modules", "data"]
 }
