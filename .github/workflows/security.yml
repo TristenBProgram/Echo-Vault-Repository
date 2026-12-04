@@ -95,6 +95,11 @@ jobs:
           src/lib/__tests__/safePath.test.ts
           src/lib/__tests__/scannerLinkSafety.test.ts
           src/lib/__tests__/appPermissions.test.ts
+          src/lib/__tests__/browserFolderFileSystem.test.ts
+          src/lib/__tests__/scanner.test.ts
+          src/lib/__tests__/scanNotice.test.ts
+          src/__tests__/libraryScan.test.tsx
+          src/__tests__/crashReporter.test.ts
 
       # The server scanner's tests use REAL temp folders and REAL symlinks
       # (link to a file outside, folder loop, file swapped for a link after the
