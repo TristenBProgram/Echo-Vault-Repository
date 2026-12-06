@@ -71,6 +71,24 @@ export function mergeScan(previous: Track[], scanned: Track[]): Track[] {
 }
 
 /**
+ * Adds a web folder scan to the library. Unlike mergeScan this is purely
+ * additive: a folder scan only knows the folder that was picked, so it must
+ * never remove anything else (other folders, imports, or songs the server
+ * scanned from MUSIC_DIRS). Songs scanned again (same stable id) are replaced
+ * in place, keeping a duration learned earlier; new songs are appended.
+ */
+export function mergeFolderScan(previous: Track[], scanned: Track[]): Track[] {
+  const byId = new Map(scanned.map(t => [t.id, t]));
+  const updated = previous.map(old => {
+    const fresh = byId.get(old.id);
+    if (!fresh) return old;
+    byId.delete(old.id);
+    return fresh.duration ? fresh : { ...fresh, duration: old.duration };
+  });
+  return [...updated, ...byId.values()];
+}
+
+/**
  * Groups tracks by artist. Artists with more songs come first,
  * "Unknown Artist" always goes last, and songs are sorted by title.
  */

@@ -1,13 +1,11 @@
 import type { Playlist, PlaylistCategory, Track } from '../types';
-import { MAX_PLAYLIST_NAME_LENGTH, validatePlaylistName } from './playlistCreate';
 
 export type PlaylistSort = 'name' | 'category' | 'recent';
 
 function normalizePlaylistName(name: string): string {
-  if (!validatePlaylistName(name)) {
-    throw new Error(`Playlist name cannot be empty or exceed ${MAX_PLAYLIST_NAME_LENGTH} characters`);
-  }
-  return name.trim();
+  const trimmed = name.trim();
+  if (!trimmed) throw new Error('Playlist name cannot be empty');
+  return trimmed;
 }
 
 export function createPlaylist(name: string, category: PlaylistCategory): Playlist {

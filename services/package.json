@@ -1,0 +1,28 @@
+{
+  "name": "echovault-services",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "EchoVault web backend: library, playlist and recommendation microservices behind an API gateway.",
+  "scripts": {
+    "start": "tsx start-all.ts",
+    "start:gateway": "tsx gateway/index.ts",
+    "start:library": "tsx library/index.ts",
+    "start:playlist": "tsx playlist/index.ts",
+    "start:recommendation": "tsx recommendation/index.ts",
+    "test": "tsx --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "26.6.11",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

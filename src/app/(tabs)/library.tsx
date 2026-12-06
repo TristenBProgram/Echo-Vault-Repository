@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 import {
-  Alert,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -18,6 +18,7 @@ import { MiniPlayer } from '../../components/MiniPlayer';
 import { TrackRow } from '../../components/TrackRow';
 import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
+import { showAlert } from '../../lib/dialog';
 import { colors, spacing } from '../../theme';
 import type { Track } from '../../types';
 import {
@@ -69,13 +70,13 @@ export default function LibraryScreen() {
   // Existing remove-song functionality
   const confirmRemove = (t: Track) => {
     if (t.source !== 'imported') {
-      Alert.alert(
+      showAlert(
         t.title,
         'This song is on your phone. Delete it with your Files app if you want it gone.'
       );
       return;
     }
-    Alert.alert(
+    showAlert(
       'Remove song?',
       `“${t.title}” will be removed from the app.`,
       [
@@ -100,7 +101,7 @@ export default function LibraryScreen() {
               <Pressable
                 onPress={lib.scan}
                 hitSlop={8}
-                accessibilityLabel="Rescan phone"
+                accessibilityLabel={Platform.OS === 'web' ? 'Scan a folder' : 'Rescan phone'}
               >
                 <Ionicons
                   name="refresh"
@@ -195,6 +196,7 @@ export default function LibraryScreen() {
             </Pressable>
           )}
         </View>
+        {lib.notice && <Text style={libraryStyles.empty} accessibilityLiveRegion="polite">{lib.notice}</Text>}
     </>
   );
 

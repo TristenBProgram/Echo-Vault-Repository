@@ -1,0 +1,36 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noUnusedLocals": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": [
+    "*.ts",
+    "shared/**/*.ts",
+    "library/**/*.ts",
+    "playlist/**/*.ts",
+    "recommendation/**/*.ts",
+    "gateway/**/*.ts",
+    "test/**/*.ts",
+    "../src/types.ts",
+    "../src/lib/format.ts",
+    "../src/lib/tracks.ts",
+    "../src/lib/playlists.ts",
+    "../src/lib/recommendations.ts",
+    "../src/lib/audioFileManager.ts",
+    "../src/lib/audioSignature.ts",
+    "../src/lib/safePath.ts",
+    "../src/lib/scanConfig.ts"
+  ],
+  "exclude": ["node_modules", "data"]
+}

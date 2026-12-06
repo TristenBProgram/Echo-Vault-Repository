@@ -1,0 +1,112 @@
+# Security checks for every commit (Scan Device threat model, phases 3-4).
+#
+# - CodeQL: static analysis of the JavaScript/TypeScript code (fails on alerts
+#   via GitHub code scanning / branch protection).
+# - Dependency audit (Software Composition Analysis): fails on high/critical
+#   npm advisories, except reviewed, expiring entries in
+#   .github/npm-audit-allowlist.json. Dependabot (.github/dependabot.yml)
+#   opens the upgrade PRs.
+# - Scanner security tests: the symlink / loop / path-escape / permission
+#   tests run as their own named step so they visibly run on every build.
+#
+# See docs/scan-device/THREAT_MODEL.md for what each check protects.
+name: Security
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+# Least privilege for the workflow token; jobs widen it only where needed.
+permissions:
+  contents: read
+
+jobs:
+  codeql:
+    name: CodeQL static analysis
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          queries: security-extended
+
+      - name: Run CodeQL analysis
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: '/language:javascript-typescript'
+
+  dependency-audit:
+    name: Dependency audit (npm, high/critical)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # npm audit only needs package-lock.json, so no install step is required.
+      - name: Audit app dependencies
+        run: node .github/scripts/npm-audit-gate.mjs
+
+      - name: Audit services dependencies
+        if: hashFiles('services/package-lock.json') != ''
+        working-directory: services
+        run: node ../.github/scripts/npm-audit-gate.mjs
+
+  scanner-security-tests:
+    name: Scanner security tests (symlinks, loops, paths, permissions)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run scanner and permission security tests
+        run: >-
+          npx jest --runInBand --ci
+          src/lib/__tests__/audioFileManager.test.ts
+          src/lib/__tests__/audioSignature.test.ts
+          src/lib/__tests__/safePath.test.ts
+          src/lib/__tests__/scannerLinkSafety.test.ts
+          src/lib/__tests__/appPermissions.test.ts
+          src/lib/__tests__/browserFolderFileSystem.test.ts
+          src/lib/__tests__/scanner.test.ts
+          src/lib/__tests__/scanNotice.test.ts
+          src/__tests__/libraryScan.test.tsx
+          src/__tests__/crashReporter.test.ts
+
+      # The server scanner's tests use REAL temp folders and REAL symlinks
+      # (link to a file outside, folder loop, file swapped for a link after the
+      # scan) through the Node FileSystemPort that opens with O_NOFOLLOW.
+      - name: Install services dependencies
+        run: npm ci --prefix services
+
+      - name: Run server scan security tests (real symlinks)
+        working-directory: services
+        run: npx tsx --test test/scan.test.ts

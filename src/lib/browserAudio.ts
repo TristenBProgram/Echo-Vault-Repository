@@ -24,19 +24,11 @@ async function accessAudio<T>(
   }
 }
 
-export async function saveBrowserAudio(file: File): Promise<{ id: string; uri: string }> {
-  const randomBytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
-  const id = Array.from(randomBytes, byte => byte.toString(16).padStart(2, '0')).join('');
-  await accessAudio('readwrite', store => store.add(file, id));
-  return { id, uri: URL.createObjectURL(file) };
-}
-
-export async function loadBrowserAudioUri(id: string): Promise<string> {
+export async function loadBrowserAudio(id: string): Promise<Blob | null> {
   const blob: Blob | undefined = await accessAudio('readonly', store => store.get(id));
-  return blob ? URL.createObjectURL(blob) : '';
+  return blob ?? null;
 }
 
-export async function deleteBrowserAudio(id: string, uri: string): Promise<void> {
+export async function deleteBrowserAudio(id: string): Promise<void> {
   await accessAudio('readwrite', store => store.delete(id));
-  URL.revokeObjectURL(uri);
 }

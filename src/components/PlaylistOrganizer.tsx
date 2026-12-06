@@ -9,6 +9,7 @@ import { TrackRow } from './TrackRow';
 import { useLibrary } from '../context/LibraryContext';
 import { usePlayer } from '../context/PlayerContext';
 import { MAX_PLAYLIST_NAME_LENGTH } from '../lib/playlistCreate';
+import { exportPlaylistData, matchPlaylistTracks, parsePlaylistData } from '../lib/playlistTransfer';
 import { searchPlaylists, sortPlaylists, type PlaylistSort } from '../lib/playlists';
 import { searchTracks } from '../lib/tracks';
 import { colors, spacing } from '../theme';
@@ -130,6 +131,60 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
     }
     setShowRename(false);
     setRenameName('');
+  };
+
+  const handleExportPlaylist = (playlist: Playlist) => {
+    try {
+      const data = exportPlaylistData(playlist, lib.tracks);
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = (playlist.name.replace(/[^a-z0-9-_ ]/gi, '').trim() || 'playlist') + '.echovault.json';
+      document.body.appendChild(anchor);
+      try {
+        anchor.click();
+      } finally {
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      showPlaylistAlert('Export failed', 'EchoVault could not create this playlist file.');
+    }
+  };
+
+  const handleImportPlaylist = () => {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.json,application/json';
+    picker.onchange = async () => {
+      const file = picker.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) {
+        showPlaylistAlert('File too large', 'Choose a playlist file smaller than 2 MB.');
+        return;
+      }
+      try {
+        const imported = parsePlaylistData(await file.text());
+        const matched = matchPlaylistTracks(imported.tracks, lib.tracks);
+        const baseName = imported.playlist.name;
+        const existingNames = new Set(lib.playlists.map(playlist => playlist.name.toLocaleLowerCase()));
+        let name = baseName;
+        let suffix = 2;
+        while (existingNames.has(name.toLocaleLowerCase())) {
+          name = `${baseName} (${suffix++})`;
+        }
+        lib.importPlaylist(name, imported.playlist.category, matched.trackIds);
+        onClearSearch();
+        showPlaylistAlert(
+          'Playlist imported',
+          `Imported "${name}" with ${matched.trackIds.length} matched songs. ${matched.missing.length} songs were skipped.`,
+        );
+      } catch (error) {
+        showPlaylistAlert('Could not import playlist', error instanceof Error ? error.message : 'The selected file could not be read.');
+      }
+    };
+    picker.click();
   };
 
   const handleDeletePlaylist = () => {
@@ -277,6 +332,14 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
                   </Text>
                 </Pressable>
               </View>
+              {Platform.OS === 'web' && (
+                <View style={styles.actionRow}>
+                  <Pressable style={styles.secondaryButton} onPress={() => handleExportPlaylist(selectedPlaylist)}>
+                    <Ionicons name="download-outline" size={18} color={colors.text} />
+                    <Text style={styles.secondaryText}>Export JSON</Text>
+                  </Pressable>
+                </View>
+              )}
               <View style={styles.manageRow}>
                 <Pressable
                   onPress={() => {
@@ -498,6 +561,14 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
                 </Text>
               </Pressable>
             </View>
+            {Platform.OS === 'web' && (
+              <View style={styles.actionRow}>
+                <Pressable style={styles.secondaryButton} onPress={handleImportPlaylist}>
+                  <Ionicons name="folder-open-outline" size={18} color={colors.text} />
+                  <Text style={styles.secondaryText}>Import Playlist</Text>
+                </Pressable>
+              </View>
+            )}
             <Pressable
               style={styles.createPlaylistButton}
               onPress={() => setShowCreate(true)}
