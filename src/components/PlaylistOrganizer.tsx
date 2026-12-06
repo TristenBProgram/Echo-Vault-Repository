@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
-import { Alert, FlatList, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { libraryStyles } from './libraryStyles';
@@ -55,6 +55,25 @@ const CATEGORY_ICON: Record<PlaylistCategory, ComponentProps<typeof Ionicons>['n
   Custom: 'list',
 };
 
+function showPlaylistAlert(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(message);
+    return;
+  }
+  Alert.alert(title, message);
+}
+
+function confirmPlaylistAction(title: string, message: string, action: string, onConfirm: () => void) {
+  if (Platform.OS === 'web') {
+    if (window.confirm(message)) onConfirm();
+    return;
+  }
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: action, style: 'destructive', onPress: onConfirm },
+  ]);
+}
+
 export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }: PlaylistOrganizerProps) {
   const lib = useLibrary();
   const { playTracks } = usePlayer();
@@ -94,7 +113,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
 
   const handleCreatePlaylist = () => {
     if (!lib.createNewPlaylist(playlistName, category)) {
-      Alert.alert('Playlist name required', 'Please enter a playlist name.');
+      showPlaylistAlert('Playlist name required', 'Please enter a playlist name.');
       return;
     }
     setShowCreate(false);
@@ -106,7 +125,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
   const handleRenamePlaylist = () => {
     if (!selectedPlaylist) return;
     if (!lib.renameExistingPlaylist(selectedPlaylist.id, renameName)) {
-      Alert.alert('Invalid name', 'Please enter a playlist name.');
+      showPlaylistAlert('Invalid name', 'Please enter a playlist name.');
       return;
     }
     setShowRename(false);
@@ -115,25 +134,19 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
 
   const handleDeletePlaylist = () => {
     if (!selectedPlaylist) return;
-    Alert.alert(
+    confirmPlaylistAction(
       'Delete playlist?',
       `Delete "${selectedPlaylist.name}"? Your songs will remain in your music library.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            lib.deletePlaylist(selectedPlaylist.id);
-            setSelectedPlaylistId(null);
-          },
-        },
-      ]
+      'Delete',
+      () => {
+        lib.deletePlaylist(selectedPlaylist.id);
+        setSelectedPlaylistId(null);
+      },
     );
   };
   const handlePlayPlaylist = (index = 0) => {
     if (playlistTracks.length === 0) {
-      Alert.alert(
+      showPlaylistAlert(
         'Empty playlist',
         'Add songs to this playlist first.'
       );
@@ -142,17 +155,11 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
     playTracks(playlistTracks, index);
   };
   const confirmRemoveSong = (playlistId: string, track: Track) => {
-    Alert.alert(
+    confirmPlaylistAction(
       'Remove from playlist?',
       `Remove "${track.title}" from this playlist?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => lib.removeTrackFromPlaylist(playlistId, track.id),
-        },
-      ],
+      'Remove',
+      () => lib.removeTrackFromPlaylist(playlistId, track.id),
     );
   };
 
@@ -292,11 +299,24 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
             </View>
           }
           renderItem={({ item, index }) => (
-            <TrackRow
-              track={item}
-              onPress={() => handlePlayPlaylist(index)}
-              onLongPress={() => confirmRemoveSong(selectedPlaylist.id, item)}
-            />
+            <View style={styles.playlistTrackRow}>
+              <View style={styles.playlistTrack}>
+                <TrackRow
+                  track={item}
+                  onPress={() => handlePlayPlaylist(index)}
+                  onLongPress={() => confirmRemoveSong(selectedPlaylist.id, item)}
+                />
+              </View>
+              {Platform.OS === 'web' && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${item.title} from playlist`}
+                  onPress={() => confirmRemoveSong(selectedPlaylist.id, item)}
+                >
+                  <Ionicons name="remove-circle-outline" size={24} color={colors.textDim} />
+                </Pressable>
+              )}
+            </View>
           )}
           ListEmptyComponent={
             <Text style={libraryStyles.empty}>
@@ -596,6 +616,8 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
 }
 
 const styles = StyleSheet.create({
+  playlistTrackRow: { flexDirection: 'row', alignItems: 'center', paddingRight: Platform.OS === 'web' ? spacing.lg : 0 },
+  playlistTrack: { flex: 1, minWidth: 0 },
   playlistArtwork: {
     width: 56,
     height: 56,

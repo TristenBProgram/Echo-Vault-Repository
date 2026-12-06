@@ -77,6 +77,14 @@ type LibraryContextValue = {
 
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
+function showLibraryAlert(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+}
+
 export function LibraryProvider({ children }: { children: React.ReactNode }) {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [recentIds, setRecentIds] = useState<string[]>([]);
@@ -101,7 +109,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
         saved = await loadSavedState();
       } catch {
         setReady(true);
-        Alert.alert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
+        showLibraryAlert('Library unavailable', 'Your saved library could not be opened. Changes will not be saved during this session. Restart the app to try again.');
         return;
       }
       if (saved) {
@@ -127,7 +135,7 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {
       if (!storageWarningShown.current) {
         storageWarningShown.current = true;
-        Alert.alert('Changes not saved', 'Your library and playlist changes could not be saved. Check your device storage and try another change.');
+        showLibraryAlert('Changes not saved', 'Your library and playlist changes could not be saved. Check available storage and try another change.');
       }
     });
   }, [tracks, recentIds, playlists, recommendationPreferences]);
@@ -160,8 +168,12 @@ export function LibraryProvider({ children }: { children: React.ReactNode }) {
 
   const importFiles = useCallback(async () => {
     setNotice(null);
-    const added = await importFromFiles();
-    if (added.length) setTracks(prev => [...prev, ...added]);
+    try {
+      const added = await importFromFiles();
+      if (added.length) setTracks(prev => [...prev, ...added]);
+    } catch {
+      showLibraryAlert('Import failed', 'The selected audio could not be saved. Check available storage and try again.');
+    }
   }, []);
 
   const addImportedTracks = useCallback((newTracks: Track[]) => {
