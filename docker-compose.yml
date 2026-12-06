@@ -1,0 +1,104 @@
+# EchoVault backend in containers: the API gateway plus the three domain
+# microservices (library, playlist, recommendation), all from one image
+# (services/Dockerfile) and selected with SERVICE.
+#
+#   docker compose up --build     # then open http://localhost:4000/api/v1/health
+#   docker compose down           # stop (add -v to also delete the data volumes)
+#
+# Only the gateway's port is published. The services talk to each other over
+# the compose network by service name (http://library:4001, ...). Each data
+# service keeps its data in its own named volume, mounted at DATA_DIR=/data.
+#
+# Scanning: put songs in ./music next to this file (it is gitignored), then
+# `curl -X POST http://localhost:4000/api/v1/scans`.
+#
+# Note: the gateway's /internal/events (event bus) is reachable on the
+# published port. That's fine for local use; restrict it (network policy or a
+# shared secret) before exposing the gateway on a public network.
+
+x-service: &service
+  image: echovault-services
+  build:
+    context: .                        # repository root: the image also needs a few files from src/
+    dockerfile: services/Dockerfile
+  restart: unless-stopped
+  environment: &common-env
+    HOST: 0.0.0.0                     # listen on the container network, not just loopback
+    DATA_DIR: /data                   # where each service's volume is mounted
+    GATEWAY_URL: http://gateway:4000  # services publish events to the gateway's bus
+    LOG_LEVEL: info
+
+services:
+  gateway:
+    <<: *service
+    environment:
+      <<: *common-env
+      SERVICE: gateway
+      PORT: "4000"
+      LIBRARY_URL: http://library:4001
+      PLAYLIST_URL: http://playlist:4002
+      RECOMMENDATION_URL: http://recommendation:4003
+      CORS_ORIGIN: "*"                # the web app may be served from any origin
+    ports:
+      - "4000:4000"                   # the only published port
+    depends_on:
+      - library
+      - playlist
+      - recommendation
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  library:
+    <<: *service
+    environment:
+      <<: *common-env
+      SERVICE: library
+      PORT: "4001"
+      MUSIC_DIRS: /music              # folders POST /api/v1/scans may scan (path-delimiter separated)
+    volumes:
+      - library-data:/data            # tracks, uploaded audio, recents
+      # Your music, READ-ONLY: the service can list and stream it but can never
+      # change or delete it. Symlinks inside are skipped, never followed (CWE-59).
+      - ./music:/music:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4001/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  playlist:
+    <<: *service
+    environment:
+      <<: *common-env
+      SERVICE: playlist
+      PORT: "4002"
+    volumes:
+      - playlist-data:/data           # playlists
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  recommendation:
+    <<: *service
+    environment:
+      <<: *common-env
+      SERVICE: recommendation
+      PORT: "4003"
+      LIBRARY_URL: http://library:4001  # reads tracks + recents over REST
+    volumes:
+      - recommendation-data:/data     # like/hide preferences
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/api/v1/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+volumes:
+  library-data:
+  playlist-data:
+  recommendation-data:

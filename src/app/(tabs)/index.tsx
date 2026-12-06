@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -7,8 +7,12 @@ import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { Shelf } from '../../components/Shelf';
 import { MiniPlayer } from '../../components/MiniPlayer';
+import { StorageModeBadge } from '../../components/StorageModeBadge';
 import { colors, spacing } from '../../theme';
 import { greeting } from '../../lib/format';
+
+/** On the web a scan reads a folder the person picks; on Android it reads the phone. */
+const isWeb = Platform.OS === 'web';
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -38,6 +42,7 @@ export default function HomeScreen() {
           {lib.tracks.length} {lib.tracks.length === 1 ? 'song' : 'songs'} · {lib.artists.length}{' '}
           {lib.artists.length === 1 ? 'artist' : 'artists'}
         </Text>
+        <StorageModeBadge style={styles.badge} />
 
         <View style={styles.actions}>
           <Pressable
@@ -51,8 +56,8 @@ export default function HomeScreen() {
             style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}
             onPress={lib.canScan ? lib.scan : lib.importFiles}
           >
-            <Ionicons name={lib.canScan ? 'refresh' : 'add'} size={20} color={colors.text} />
-            <Text style={styles.secondaryText}>{lib.canScan ? 'Rescan' : 'Add music'}</Text>
+            <Ionicons name={lib.canScan ? (isWeb ? 'folder-open' : 'refresh') : 'add'} size={20} color={colors.text} />
+            <Text style={styles.secondaryText}>{lib.canScan ? (isWeb ? 'Scan a folder' : 'Rescan') : 'Add music'}</Text>
           </Pressable>
         </View>
 
@@ -132,10 +137,15 @@ function EmptyState() {
         <Ionicons name="musical-notes" size={44} color={colors.accent} />
       </View>
       <Text style={styles.emptyTitle}>Your music, streaming-style</Text>
+      <StorageModeBadge style={{ marginTop: spacing.sm }} />
       <Text style={styles.emptyBody}>
         {lib.canScan
-          ? 'I’ll look through this phone for songs and turn them into your own streaming library.'
-          : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
+          ? isWeb
+            ? 'Pick a music folder on your computer and I’ll turn its songs into your own streaming library.'
+            : 'I’ll look through this phone for songs and turn them into your own streaming library.'
+          : isWeb
+            ? 'Pick songs from your computer and I’ll turn them into your own streaming library.'
+            : 'Pick songs from the Files app (iCloud Drive, Downloads, AirDrop) and I’ll turn them into your own streaming library.'}
       </Text>
 
       {lib.canScan && (
@@ -145,7 +155,7 @@ function EmptyState() {
           ) : (
             <>
               <Ionicons name="search" size={20} color={colors.onAccent} />
-              <Text style={styles.primaryText}>Scan my phone</Text>
+              <Text style={styles.primaryText}>{isWeb ? 'Scan a folder' : 'Scan my phone'}</Text>
             </>
           )}
         </Pressable>
@@ -184,6 +194,7 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   hello: { color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
+  badge: { paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   count: { color: colors.textDim, fontSize: 14, paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   actions: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, marginTop: spacing.lg },
   primary: {

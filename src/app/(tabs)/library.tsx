@@ -5,11 +5,11 @@ import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
 
 import {
-  Alert,
-
   FlatList,
 
   Modal,
+
+  Platform,
 
   Pressable,
 
@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { showAlert } from '../../lib/dialog';
 
 
 
@@ -260,7 +261,7 @@ export default function LibraryScreen() {
 
     if (t.source !== 'imported') {
 
-      Alert.alert(
+      showAlert(
 
         t.title,
 
@@ -274,7 +275,7 @@ export default function LibraryScreen() {
 
 
 
-    Alert.alert(
+    showAlert(
 
       'Remove song?',
 
@@ -390,7 +391,7 @@ export default function LibraryScreen() {
 
     if (!playlistName.trim()) {
 
-      Alert.alert(
+      showAlert(
 
         'Playlist name required',
 
@@ -430,7 +431,7 @@ export default function LibraryScreen() {
 
     if (!playlistName.trim()) {
 
-      Alert.alert(
+      showAlert(
 
         'Invalid name',
 
@@ -470,7 +471,7 @@ export default function LibraryScreen() {
 
 
 
-    Alert.alert(
+    showAlert(
 
       'Delete playlist?',
 
@@ -514,7 +515,7 @@ export default function LibraryScreen() {
 
     if (tracks.length === 0) {
 
-      Alert.alert(
+      showAlert(
 
         'Empty playlist',
 
@@ -858,7 +859,7 @@ export default function LibraryScreen() {
 
               onLongPress={() =>
 
-                Alert.alert(
+                showAlert(
 
                   'Remove from playlist?',
 
@@ -1262,7 +1263,7 @@ export default function LibraryScreen() {
 
               hitSlop={8}
 
-              accessibilityLabel="Rescan phone"
+              accessibilityLabel={Platform.OS === 'web' ? 'Scan a folder' : 'Rescan phone'}
 
             >
 

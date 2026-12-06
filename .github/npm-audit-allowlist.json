@@ -1,0 +1,11 @@
+{
+  "$comment": "Reviewed exceptions for .github/scripts/npm-audit-gate.mjs. Each entry needs a reason and an expiry (YYYY-MM-DD); an expired entry fails CI so it gets re-reviewed. Only add advisories that cannot be fixed by `npm audit fix` and do not ship in the app or server runtime.",
+  "advisories": [
+    {
+      "id": "GHSA-37g9-w4hg-h9qr",
+      "package": "ws",
+      "reason": "Memory-exhaustion DoS in the ws 8.x pulled in by Expo CLI (dev server / tunnel) and jsdom (tests). Only reachable on a developer machine running `expo start`; not bundled into the app or the services backend. `npm audit fix` cannot resolve it within Expo SDK 58; remove when Dependabot bumps expo past it.",
+      "expires": "2027-03-31"
+    }
+  ]
+}
