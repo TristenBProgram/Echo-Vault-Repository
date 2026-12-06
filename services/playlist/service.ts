@@ -27,6 +27,7 @@ const CATEGORY_SET: Record<PlaylistCategory, true> = {
   'Hip-Hop': true, 'R&B': true, Pop: true, Country: true, Rock: true, Favorites: true, Custom: true,
 };
 export const PLAYLIST_CATEGORIES = Object.keys(CATEGORY_SET) as PlaylistCategory[];
+export const PLAYLIST_NAME_MAX = 200;
 
 /** Business logic of the playlist service. */
 export class PlaylistService {
@@ -57,7 +58,7 @@ export class PlaylistService {
 
   /** Renames with the app's `renamePlaylist` (trims, bumps updatedAt). */
   async rename(id: string, name: string): Promise<Playlist> {
-    const playlist = renamePlaylist(this.get(id), name);
+    const playlist = renamePlaylist(this.get(id), name, PLAYLIST_NAME_MAX);
     await this.commit(playlist, 'renamed');
     return playlist;
   }

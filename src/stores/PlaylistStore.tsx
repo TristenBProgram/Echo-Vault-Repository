@@ -115,7 +115,8 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
   }, [apply]);
 
   const importPlaylist = useCallback((name: string, category: PlaylistCategory, trackIds: string[]) => {
-    const playlist = makePlaylist(name, category);
+    // Transferred playlists can have longer names than the organizer's input.
+    const playlist = makePlaylist(name, category, 200);
     const availableIds = trackIds.filter(id => libraryIds.current.has(id));
     const imported = availableIds.reduce((current, trackId) => addSongToPlaylist(current, trackId), playlist);
     apply([...playlistsRef.current, imported]);

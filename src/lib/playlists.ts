@@ -1,15 +1,17 @@
 import type { Playlist, PlaylistCategory, Track } from '../types';
+import { MAX_PLAYLIST_NAME_LENGTH } from './playlistCreate';
 
 export type PlaylistSort = 'name' | 'category' | 'recent';
 
-function normalizePlaylistName(name: string): string {
+function normalizePlaylistName(name: string, maxLength: number): string {
   const trimmed = name.trim();
   if (!trimmed) throw new Error('Playlist name cannot be empty');
+  if (name.length > maxLength) throw new Error(`Playlist name cannot exceed ${maxLength} characters`);
   return trimmed;
 }
 
-export function createPlaylist(name: string, category: PlaylistCategory): Playlist {
-  const playlistName = normalizePlaylistName(name);
+export function createPlaylist(name: string, category: PlaylistCategory, maxLength = MAX_PLAYLIST_NAME_LENGTH): Playlist {
+  const playlistName = normalizePlaylistName(name, maxLength);
   const now = Date.now();
 
   return {
@@ -42,10 +44,10 @@ export function removeSongFromPlaylist(playlist: Playlist, trackId: string): Pla
   };
 }
 
-export function renamePlaylist(playlist: Playlist, name: string): Playlist {
+export function renamePlaylist(playlist: Playlist, name: string, maxLength = MAX_PLAYLIST_NAME_LENGTH): Playlist {
   return {
     ...playlist,
-    name: normalizePlaylistName(name),
+    name: normalizePlaylistName(name, maxLength),
     updatedAt: Date.now(),
   };
 }
