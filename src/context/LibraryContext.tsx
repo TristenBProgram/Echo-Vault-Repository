@@ -10,6 +10,7 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import type { Recommendation, RecommendationOptions, RecommendationPreferences } from '../lib/recommendations';
+import { validatePlaylistName } from '../lib/playlistCreate';
 import { getPlaylistTracks } from '../lib/playlists';
 import { groupArtists, recentlyAdded, resolveRecent, type Artist } from '../lib/tracks';
 import type { Playlist, PlaylistCategory, Track } from '../types';
@@ -48,10 +49,10 @@ export type LibraryContextValue = {
 
   // Playlist Organizer
   playlists: Playlist[];
-  createNewPlaylist: (name: string, category: PlaylistCategory) => void;
+  createNewPlaylist: (name: string, category: PlaylistCategory) => boolean;
   importPlaylist: (name: string, category: PlaylistCategory, trackIds: string[]) => void;
   deletePlaylist: (id: string) => void;
-  renameExistingPlaylist: (id: string, name: string) => void;
+  renameExistingPlaylist: (id: string, name: string) => boolean;
   addTrackToPlaylist: (playlistId: string, trackId: string) => void;
   removeTrackFromPlaylist: (playlistId: string, trackId: string) => void;
   getTracksForPlaylist: (playlistId: string) => Track[];
@@ -80,7 +81,19 @@ export function useLibrary(): LibraryContextValue {
   const playlistStore = usePlaylistStore();
   const recs = useRecsStore();
   const { tracks, recentIds } = library;
-  const { playlists } = playlistStore;
+  const { playlists, createNewPlaylist: createPlaylist, renameExistingPlaylist: renamePlaylist } = playlistStore;
+
+  const createNewPlaylist = useCallback((name: string, category: PlaylistCategory) => {
+    if (!validatePlaylistName(name)) return false;
+    createPlaylist(name, category);
+    return true;
+  }, [createPlaylist]);
+
+  const renameExistingPlaylist = useCallback((id: string, name: string) => {
+    if (!validatePlaylistName(name)) return false;
+    renamePlaylist(id, name);
+    return true;
+  }, [renamePlaylist]);
 
   // Uses the library's own (freshest) track list rather than a store's copy.
   const getTracksForPlaylist = useCallback((playlistId: string): Track[] => {
@@ -113,12 +126,12 @@ export function useLibrary(): LibraryContextValue {
     setDuration: library.setDuration,
 
     playlists,
-    createNewPlaylist: playlistStore.createNewPlaylist,
+    createNewPlaylist,
     importPlaylist: playlistStore.importPlaylist,
     deletePlaylist: playlistStore.deletePlaylist,
-    renameExistingPlaylist: playlistStore.renameExistingPlaylist,
+    renameExistingPlaylist,
     addTrackToPlaylist: playlistStore.addTrackToPlaylist,
     removeTrackFromPlaylist: playlistStore.removeTrackFromPlaylist,
     getTracksForPlaylist,
-  }), [tracks, artists, added, played, recs, library, playlists, playlistStore, getTracksForPlaylist]);
+  }), [tracks, artists, added, played, recs, library, playlists, playlistStore, createNewPlaylist, renameExistingPlaylist, getTracksForPlaylist]);
 }

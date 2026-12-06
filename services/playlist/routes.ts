@@ -10,9 +10,7 @@ import type { Playlist } from '../shared/domain';
 import { badRequest } from '../shared/errors';
 import { asyncRoute } from '../shared/http';
 import { parseId, requireEnum, requireIdArray, requireNumber, requireObject, requireString } from '../shared/validation';
-import { PLAYLIST_CATEGORIES, type PlaylistService } from './service';
-
-const NAME_MAX = 200;
+import { PLAYLIST_CATEGORIES, PLAYLIST_NAME_MAX, type PlaylistService } from './service';
 
 /** Validates the full Playlist body of `PUT /playlists/:id`. */
 function parsePlaylistBody(id: string, raw: unknown): Playlist {
@@ -20,7 +18,7 @@ function parsePlaylistBody(id: string, raw: unknown): Playlist {
   if (parseId(body.id, 'id') !== id) throw badRequest('id in body must match the id in the path', 'id_mismatch');
   return {
     id,
-    name: requireString(body, 'name', { max: NAME_MAX }),
+    name: requireString(body, 'name', { max: PLAYLIST_NAME_MAX }),
     category: requireEnum(body, 'category', PLAYLIST_CATEGORIES),
     trackIds: requireIdArray(body, 'trackIds'),
     createdAt: requireNumber(body, 'createdAt', { min: 0 }),
@@ -54,7 +52,7 @@ export function playlistRoutes(service: PlaylistService): Router {
   // PATCH /playlists/:id  body: { name } -> 200 Playlist (renamed) | 400 | 404
   router.patch('/playlists/:id', asyncRoute(async (req, res) => {
     const id = parseId(req.params.id);
-    const name = requireString(requireObject(req.body), 'name', { max: NAME_MAX });
+    const name = requireString(requireObject(req.body), 'name', { max: PLAYLIST_NAME_MAX });
     res.json(await service.rename(id, name));
   }));
 

@@ -16,20 +16,22 @@ function libraryFile() {
   return new File(Paths.document, 'library.json');
 }
 
+async function readLibraryFile(): Promise<string | null> {
+  const file = libraryFile();
+  return file.exists ? file.text() : null;
+}
+
 // Load saved songs and playlists when EchoVault opens
 export async function loadSavedState(): Promise<SavedState | null> {
   try {
-    const file = libraryFile();
+    const contents = await readLibraryFile();
+    if (contents === null) return null;
 
-    if (!file.exists) return null;
-
-    const parsed = JSON.parse(await file.text());
-
+    const parsed = JSON.parse(contents);
+    const tracks: Track[] = Array.isArray(parsed.tracks) ? parsed.tracks : [];
     return {
       recommendationPreferences: normalizePreferences(parsed.recommendationPreferences),
-      tracks: Array.isArray(parsed.tracks)
-        ? parsed.tracks
-        : [],
+      tracks,
 
       recentIds: Array.isArray(parsed.recentIds)
         ? parsed.recentIds

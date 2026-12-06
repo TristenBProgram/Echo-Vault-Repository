@@ -165,6 +165,7 @@ export async function importFromFiles(): Promise<Track[]> {
   if (result.canceled) return [];
 
   const tracks: Track[] = [];
+  let failed = false;
   for (const picked of result.assets) {
     try {
       const audio = await pickedAudio(picked);
@@ -181,9 +182,11 @@ export async function importFromFiles(): Promise<Track[]> {
         source: 'imported',
       });
     } catch (e) {
+      failed = true;
       console.warn('Could not import', picked.name, e);
     }
   }
+  if (failed && tracks.length === 0) throw new Error('The selected audio could not be saved.');
   return tracks;
 }
 

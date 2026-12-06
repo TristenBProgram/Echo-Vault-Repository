@@ -179,8 +179,12 @@ export function LibraryStoreProvider({ children }: { children: React.ReactNode }
 
   const importFiles = useCallback(async () => {
     setNotice(null);
-    const added = await media.importFromFiles();
-    if (added.length) setTracks(prev => [...prev, ...added]);
+    try {
+      const added = await media.importFromFiles();
+      if (added.length) setTracks(prev => [...prev, ...added]);
+    } catch {
+      setNotice('The selected audio could not be saved. Check available storage and try again.');
+    }
   }, []);
 
   const addImportedTracks = useCallback((newTracks: Track[]) => {

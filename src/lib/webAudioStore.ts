@@ -9,9 +9,12 @@
  * Only the web versions of storage, scanner and QuickTransfer use this file.
  */
 
+import { deleteBrowserAudio, loadBrowserAudio } from './browserAudio';
+
 const DB_NAME = 'echovault';
 const STORE = 'audio';
 const ID_PREFIX = 'webaudio:';
+const LEGACY_ID = /^[a-f0-9]{32}$/;
 
 let database: Promise<IDBDatabase> | null = null;
 
@@ -41,7 +44,7 @@ const keyOf = (id: string) => id.slice(ID_PREFIX.length);
 
 /** True for tracks whose audio is saved in this browser. */
 export function isWebAudioId(id: string): boolean {
-  return id.startsWith(ID_PREFIX);
+  return id.startsWith(ID_PREFIX) || LEGACY_ID.test(id);
 }
 
 /** Keys a caller may choose: short, plain characters only (they become track ids). */
@@ -63,6 +66,7 @@ export async function saveAudio(audio: Blob, key?: string): Promise<string> {
 
 /** The saved audio for a track id, or null if it is gone. */
 export async function getAudio(id: string): Promise<Blob | null> {
+  if (LEGACY_ID.test(id)) return loadBrowserAudio(id);
   if (!isWebAudioId(id)) return null;
   const audio = await run<Blob | undefined>('readonly', store => store.get(keyOf(id)));
   return audio ?? null;
@@ -75,6 +79,7 @@ export async function audioUrlFor(id: string): Promise<string | null> {
 }
 
 export async function deleteAudio(id: string): Promise<void> {
+  if (LEGACY_ID.test(id)) return deleteBrowserAudio(id);
   if (!isWebAudioId(id)) return;
   await run('readwrite', store => store.delete(keyOf(id)));
 }

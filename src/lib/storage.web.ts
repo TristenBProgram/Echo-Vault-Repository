@@ -13,6 +13,7 @@ import { audioUrlFor, isWebAudioId } from './webAudioStore';
 export type { SavedState } from './storage';
 
 const STORAGE_KEY = 'echovault:library';
+const LEGACY_STORAGE_KEY = 'echovault-library';
 
 async function restoreTracks(saved: unknown[]): Promise<Track[]> {
   const restored = await Promise.all(saved.map(async (value) => {
@@ -28,7 +29,7 @@ async function restoreTracks(saved: unknown[]): Promise<Track[]> {
 // Load saved songs and playlists when EchoVault opens
 export async function loadSavedState(): Promise<SavedState | null> {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (raw === null) return null;
 
     const parsed = JSON.parse(raw);
