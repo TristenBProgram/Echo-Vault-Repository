@@ -49,6 +49,7 @@ export type LibraryContextValue = {
   // Playlist Organizer
   playlists: Playlist[];
   createNewPlaylist: (name: string, category: PlaylistCategory) => void;
+  importPlaylist: (name: string, category: PlaylistCategory, trackIds: string[]) => void;
   deletePlaylist: (id: string) => void;
   renameExistingPlaylist: (id: string, name: string) => void;
   addTrackToPlaylist: (playlistId: string, trackId: string) => void;
@@ -113,6 +114,7 @@ export function useLibrary(): LibraryContextValue {
 
     playlists,
     createNewPlaylist: playlistStore.createNewPlaylist,
+    importPlaylist: playlistStore.importPlaylist,
     deletePlaylist: playlistStore.deletePlaylist,
     renameExistingPlaylist: playlistStore.renameExistingPlaylist,
     addTrackToPlaylist: playlistStore.addTrackToPlaylist,
