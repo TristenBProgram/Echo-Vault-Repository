@@ -28,6 +28,8 @@ export type PlaylistStoreValue = {
   playlists: Playlist[];
   /** Creates an empty playlist. Throws if the name is blank. */
   createNewPlaylist: (name: string, category: PlaylistCategory) => void;
+  /** Imports a playlist using only track ids that exist in this library. */
+  importPlaylist: (name: string, category: PlaylistCategory, trackIds: string[]) => void;
   /** Deletes a playlist; its songs stay in the library. */
   deletePlaylist: (id: string) => void;
   /** Renames a playlist. Throws if the name is blank. */
@@ -112,6 +114,14 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
     bus.emit('playlist.changed', { playlistId: playlist.id, change: 'created' });
   }, [apply]);
 
+  const importPlaylist = useCallback((name: string, category: PlaylistCategory, trackIds: string[]) => {
+    const playlist = makePlaylist(name, category);
+    const availableIds = trackIds.filter(id => libraryIds.current.has(id));
+    const imported = availableIds.reduce((current, trackId) => addSongToPlaylist(current, trackId), playlist);
+    apply([...playlistsRef.current, imported]);
+    bus.emit('playlist.changed', { playlistId: imported.id, change: 'created' });
+  }, [apply]);
+
   const deletePlaylist = useCallback((id: string) => {
     if (!playlistsRef.current.some(p => p.id === id)) return;
     apply(playlistsRef.current.filter(p => p.id !== id));
@@ -134,11 +144,12 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
   const value = useMemo<PlaylistStoreValue>(() => ({
     playlists,
     createNewPlaylist,
+    importPlaylist,
     deletePlaylist,
     renameExistingPlaylist,
     addTrackToPlaylist,
     removeTrackFromPlaylist,
-  }), [playlists, createNewPlaylist, deletePlaylist, renameExistingPlaylist, addTrackToPlaylist, removeTrackFromPlaylist]);
+  }), [playlists, createNewPlaylist, importPlaylist, deletePlaylist, renameExistingPlaylist, addTrackToPlaylist, removeTrackFromPlaylist]);
 
   return <PlaylistStoreContext.Provider value={value}>{children}</PlaylistStoreContext.Provider>;
 }
