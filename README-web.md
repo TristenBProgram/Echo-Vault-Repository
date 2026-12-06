@@ -52,12 +52,12 @@ You can also put the line `EXPO_PUBLIC_API_URL=...` in a `.env` file in the repo
 - Playback, the mini player, and the full player screen (keyboard media keys work too)
 - Library, artists, search, sorting, and removing songs
 - Playlists and recommendations
-- QuickTransfer: adding MP3 files and downloading a song as an MP3
+- QuickTransfer: import, label, and download local files, play supported audio, and transfer MP3s to and from the music library
 
 ### Differences From the Phone App
 
 - A browser can't scan your whole computer for music, so you pick a folder to scan (or pick files) instead. To scan folders on the server's disk, use the server scan API below.
-- QuickTransfer handles MP3 files only. Converting other formats to MP3 needs the phone app.
+- QuickTransfer keeps its local files and labels in this browser. Music library transfers use MP3. Converting other formats to MP3 needs the phone app.
 - Exported songs go to your browser's Downloads folder instead of a share sheet.
 
 ## Run the Backend (Microservices + REST API)
