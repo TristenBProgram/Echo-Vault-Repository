@@ -17,6 +17,26 @@ updates:
           - '@expo/*'
           - 'jest-expo'
           - 'eslint-config-expo'
+    # Expo SDK 58 pins these to exact versions that match the native code in
+    # Expo Go and our builds. Bumping one alone (as Dependabot did with
+    # Reanimated 4.8 / Worklets 0.14) gives JS that no longer matches native and
+    # can crash on a phone even when CI passes. Move them only with
+    # `npx expo install --fix` during an SDK upgrade.
+    # These rules skip routine version updates only: security updates for
+    # these packages still open PRs.
+    ignore:
+      - dependency-name: 'react'
+      - dependency-name: 'react-dom'
+      - dependency-name: 'react-native'
+      - dependency-name: 'react-native-*'
+      - dependency-name: '@react-native-async-storage/async-storage'
+      - dependency-name: '@types/react'
+      # Tooling majors the SDK doesn't support yet: TypeScript 7 breaks ts-jest 29
+      # and ESLint 10 breaks eslint-plugin-react (via eslint-config-expo).
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'eslint'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: npm
     directory: /services

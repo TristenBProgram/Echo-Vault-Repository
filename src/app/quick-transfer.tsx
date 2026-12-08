@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import QuickTransferFiles from '../components/QuickTransferFiles';
 import { useLibrary } from '../context/LibraryContext';
 import { getTransferableTracks } from '../lib/quickTransfer';
 import { downloadFile, importSongsAsMp3 } from '../lib/quickTransferIO';
@@ -124,6 +125,8 @@ export default function QuickTransferScreen() {
             </Text>
           </>
         )}
+
+        <QuickTransferFiles />
 
         <View style={wide && styles.cardRow}>
         <View style={[styles.card, wide && styles.cardWide]}>
