@@ -4,7 +4,7 @@
  * no answer, an error, "degraded", or a timeout -> browser mode (local repository).
  */
 import type { Repository } from '../adapters/repository';
-import { createWebRepository, isServerHealthy } from '../adapters/repository.web';
+import { createWebRepository, DEFAULT_API_URL, isServerHealthy, SYNC_FLAG_KEY, syncApiUrl } from '../adapters/repository.web';
 
 jest.mock('../adapters/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 // The real local repository reads lib/storage; these tests inject fakes instead.
@@ -87,4 +87,46 @@ test('isServerHealthy trims trailing slashes from the API URL', async () => {
 test('writes before load are rejected as a programming error', () => {
   const { repo } = setup(health(200, { status: 'ok' }));
   expect(() => repo.saveTracks([])).toThrow('before load');
+});
+
+test('with sync off (apiUrl null) it uses browser storage without any network request', async () => {
+  const fetchSpy = jest.fn();
+  const remote = fakeRepo('remote');
+  const local = fakeRepo('local');
+  const repo = createWebRepository({ apiUrl: null, fetch: fetchSpy as unknown as typeof fetch, createRemote: () => remote, createLocal: () => local });
+  expect((await repo.load())?.tracks).toEqual(['local']);
+  expect(repo.storageMode?.()).toBe('browser');
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+
+describe('syncApiUrl', () => {
+  const memory = () => {
+    const data = new Map<string, string>();
+    return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), data };
+  };
+
+  test('stays in the browser unless sync is asked for', () => {
+    expect(syncApiUrl(undefined, '', memory())).toBeNull();
+    expect(syncApiUrl(undefined, '?foo=1', memory())).toBeNull();
+  });
+
+  test('a build-time URL always wins', () => {
+    expect(syncApiUrl('http://server.test/api/v1', '?sync=off', memory())).toBe('http://server.test/api/v1');
+  });
+
+  test('?sync turns it on and is remembered; ?sync=off turns it off', () => {
+    const store = memory();
+    expect(syncApiUrl(undefined, '?sync', store)).toBe(DEFAULT_API_URL);
+    expect(store.data.get(SYNC_FLAG_KEY)).toBe('1');
+    expect(syncApiUrl(undefined, '', store)).toBe(DEFAULT_API_URL);
+    expect(syncApiUrl(undefined, '?sync=off', store)).toBeNull();
+    expect(syncApiUrl(undefined, '', store)).toBeNull();
+  });
+
+  test('blocked storage still honours the address for this load', () => {
+    const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } };
+    expect(syncApiUrl(undefined, '?sync=1', blocked)).toBe(DEFAULT_API_URL);
+    expect(syncApiUrl(undefined, '', blocked)).toBeNull();
+    expect(syncApiUrl(undefined, '', null)).toBeNull();
+  });
 });

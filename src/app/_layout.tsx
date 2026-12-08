@@ -53,7 +53,15 @@ export default function RootLayout() {
                   <Stack.Screen name="artist/[name]" />
                   <Stack.Screen name="recommendations" />
                   <Stack.Screen name="quick-transfer" />
-                  <Stack.Screen name="player" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+                  {/* On the web the player draws its own slide-up over the page beneath it. */}
+                  <Stack.Screen
+                    name="player"
+                    options={
+                      Platform.OS === 'web'
+                        ? { presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }
+                        : { presentation: 'modal', animation: 'slide_from_bottom' }
+                    }
+                  />
                 </Stack>
                 {/* Expo Go update notices don't apply to the website. */}
                 {Platform.OS !== 'web' && <UpdateAnnouncement />}

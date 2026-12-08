@@ -7,7 +7,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { Artwork, paletteFor } from '../../components/Artwork';
-import { TrackRow } from '../../components/TrackRow';
+import { TrackListHeader, TrackRow } from '../../components/TrackRow';
+import { WideShell } from '../../components/WideShell';
+import { useWideWeb } from '../../lib/useWideWeb';
+import { wideLayout } from '../../lib/wideLayout';
 import { MiniPlayer } from '../../components/MiniPlayer';
 import { colors, spacing } from '../../theme';
 
@@ -16,12 +19,14 @@ export default function ArtistScreen() {
   const { name } = useLocalSearchParams<{ name: string }>();
   const lib = useLibrary();
   const { playTracks } = usePlayer();
+  const wide = useWideWeb();
 
   const artist = lib.artists.find(a => a.name === name);
   const tracks = artist?.tracks ?? [];
   const [top] = paletteFor(name ?? '');
 
   return (
+    <WideShell>
     <View style={styles.screen}>
       <LinearGradient colors={[top + '99', colors.bg]} style={StyleSheet.absoluteFill} locations={[0, 0.45]} />
       <SafeAreaView style={{ flex: 1 }} edges={['top']}>
@@ -32,10 +37,14 @@ export default function ArtistScreen() {
         <FlatList
           data={tracks}
           keyExtractor={t => t.id}
+          contentContainerStyle={[{ paddingBottom: spacing.xl }, wide && wideLayout.column]}
           ListHeaderComponent={
-            <View style={styles.hero}>
-              <Artwork seed={name ?? ''} label={name ?? '?'} size={180} round />
-              <Text style={styles.name} numberOfLines={2}>
+            <>
+            <View style={[styles.hero, wide && styles.heroWide]}>
+              <Artwork track={tracks[0]} seed={name ?? ''} label={name ?? '?'} size={wide ? 200 : 180} round />
+              <View style={wide && styles.heroText}>
+              {wide && <Text style={styles.eyebrow}>ARTIST</Text>}
+              <Text style={[styles.name, wide && styles.nameWide]} numberOfLines={2}>
                 {name}
               </Text>
               <Text style={styles.sub}>
@@ -57,19 +66,22 @@ export default function ArtistScreen() {
                   <Ionicons name="shuffle" size={22} color={colors.text} />
                 </Pressable>
               </View>
+              </View>
             </View>
+            {wide && tracks.length > 0 && <TrackListHeader numbered />}
+            </>
           }
           renderItem={({ item, index }) => (
             <TrackRow track={item} number={index + 1} onPress={() => playTracks(tracks, index)} />
           )}
           ListEmptyComponent={<Text style={styles.empty}>No songs for this artist.</Text>}
-          contentContainerStyle={{ paddingBottom: spacing.xl }}
         />
       </SafeAreaView>
       <SafeAreaView edges={['bottom']} style={{ backgroundColor: colors.bg }}>
         <MiniPlayer />
       </SafeAreaView>
     </View>
+    </WideShell>
   );
 }
 
@@ -86,6 +98,11 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   sub: { color: colors.textDim, fontSize: 14, marginTop: spacing.xs },
+  // Desktop: artwork beside the name, left-aligned like the other pages.
+  heroWide: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl + 8, paddingBottom: spacing.xl },
+  heroText: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  eyebrow: { color: colors.textDim, fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  nameWide: { fontSize: 52, letterSpacing: -1.5, textAlign: 'left', marginTop: spacing.xs },
   buttons: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, marginTop: spacing.lg },
   play: {
     width: 60,

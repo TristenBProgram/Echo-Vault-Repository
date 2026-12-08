@@ -1,7 +1,7 @@
 /**
  * Web version of repository.ts (Metro loads this file in the browser).
  *
- * On the first `load()` it asks the EchoVault backend whether it is up
+ * On the first `load()`, if server sync is turned on, it asks the EchoVault backend whether it is up
  * (`GET {API}/health`, short timeout):
  * - reachable and healthy -> the remote (REST) repository, for the whole session;
  * - otherwise             -> the local browser repository (localStorage +
@@ -11,9 +11,10 @@
  * writes always go where the library was read from. `storageMode()` reports
  * it so the UI can show "Synced to EchoVault server" / "Saved in this browser".
  *
- * The API base URL comes from `EXPO_PUBLIC_API_URL` (inlined by Expo at build
- * time; it must be read with static dot access), default
- * http://localhost:4000/api/v1.
+ * The backend is only tried when asked for (see `syncApiUrl`): open the app
+ * with `?sync` to use http://localhost:4000/api/v1, or build it with
+ * `EXPO_PUBLIC_API_URL` (inlined by Expo at build time; it must be read with
+ * static dot access). Without either, no request is made.
  */
 import { createLocalRepository } from './localRepository';
 import { logger } from './logger';
@@ -30,7 +31,8 @@ export const HEALTH_TIMEOUT_MS = 2500;
 
 /** Options for `createWebRepository` (all injectable for tests). */
 export type WebRepositoryOptions = {
-  apiUrl?: string;
+  /** Backend to try; null means browser storage only, with no network request. */
+  apiUrl?: string | null;
   timeoutMs?: number;
   fetch?: typeof fetch;
   createRemote?: (apiUrl: string) => Repository;
@@ -56,7 +58,7 @@ export async function isServerHealthy(apiUrl: string, timeoutMs = HEALTH_TIMEOUT
 
 /** A repository that picks server or browser storage on its first `load()`. */
 export function createWebRepository(options: WebRepositoryOptions = {}): Repository {
-  const apiUrl = options.apiUrl ?? DEFAULT_API_URL;
+  const apiUrl = options.apiUrl === undefined ? DEFAULT_API_URL : options.apiUrl;
   const createRemote = options.createRemote ?? ((url: string) => createRemoteRepository(url));
   const createLocal = options.createLocal ?? createLocalRepository;
   let chosen: Repository | null = null;
@@ -71,9 +73,10 @@ export function createWebRepository(options: WebRepositoryOptions = {}): Reposit
   return {
     async load(): Promise<LibrarySnapshot | null> {
       if (!chosen) {
-        const healthy = await isServerHealthy(apiUrl, options.timeoutMs ?? HEALTH_TIMEOUT_MS, options.fetch ?? fetch);
+        const healthy = apiUrl !== null &&
+          await isServerHealthy(apiUrl, options.timeoutMs ?? HEALTH_TIMEOUT_MS, options.fetch ?? fetch);
         mode = healthy ? 'server' : 'browser';
-        chosen = healthy ? createRemote(apiUrl) : createLocal();
+        chosen = healthy && apiUrl !== null ? createRemote(apiUrl) : createLocal();
         logger.info('repository.mode', { mode, apiUrl });
       }
       return chosen.load();
@@ -88,7 +91,41 @@ export function createWebRepository(options: WebRepositoryOptions = {}): Reposit
   };
 }
 
-/** Returns the repository the browser should use: the server when reachable, else browser storage. */
+/** Remembers that this browser should use the server (set by opening the app with ?sync). */
+export const SYNC_FLAG_KEY = 'echovault.sync';
+
+/**
+ * The backend URL this page should try, or null to stay in the browser.
+ *
+ * The server is optional, so it is only contacted when asked for: when the
+ * build sets EXPO_PUBLIC_API_URL, or when the app was opened with `?sync`
+ * (remembered in this browser until it is opened with `?sync=off`).
+ * Otherwise no request is made at all, so a browser without a running server
+ * doesn't log a refused connection on every load.
+ */
+export function syncApiUrl(
+  envUrl: string | undefined,
+  search: string,
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null,
+): string | null {
+  if (envUrl) return envUrl;
+  const sync = new URLSearchParams(search).get('sync');
+  try {
+    if (sync === 'off' || sync === '0') storage?.removeItem(SYNC_FLAG_KEY);
+    else if (sync !== null) storage?.setItem(SYNC_FLAG_KEY, '1');
+    return storage?.getItem(SYNC_FLAG_KEY) === '1' ? DEFAULT_API_URL : null;
+  } catch {
+    // Storage blocked (private mode): honour the address for this load only.
+    return sync !== null && sync !== 'off' && sync !== '0' ? DEFAULT_API_URL : null;
+  }
+}
+
+/** Returns the repository the browser should use: the server when asked for and reachable, else browser storage. */
 export function createRepository(): Repository {
-  return createWebRepository({ apiUrl: process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL });
+  const apiUrl = syncApiUrl(
+    process.env.EXPO_PUBLIC_API_URL,
+    typeof window !== 'undefined' ? window.location.search : '',
+    typeof localStorage !== 'undefined' ? localStorage : null,
+  );
+  return createWebRepository({ apiUrl });
 }

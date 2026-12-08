@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,11 +11,34 @@ import { VolumeSlider } from '../components/VolumeSlider';
 import { SKIP_SECONDS } from '../lib/controls';
 import { colors, spacing } from '../theme';
 
+/**
+ * The browser has no native screen transitions, so on the web the player
+ * slides up over the app when it opens and slides back down when closed.
+ * Phones already get this from the stack's slide_from_bottom animation.
+ */
+const slideOnWeb = Platform.OS === 'web';
+
+function useSlideSheet(height: number, onClosed: () => void) {
+  const v = useRef(new Animated.Value(slideOnWeb ? 1 : 0)).current;
+  useEffect(() => {
+    if (!slideOnWeb) return;
+    Animated.timing(v, { toValue: 0, duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
+  }, [v]);
+  const close = useCallback(() => {
+    if (!slideOnWeb) return onClosed();
+    Animated.timing(v, { toValue: 1, duration: 260, easing: Easing.in(Easing.cubic), useNativeDriver: false }).start(() => onClosed());
+  }, [v, onClosed]);
+  const style = { transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, height] }) }] };
+  return { style, close };
+}
+
 export default function NowPlayingScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const p = usePlayer();
   const track = p.current;
+  const goBack = useCallback(() => (router.canGoBack() ? router.back() : router.replace('/')), [router]);
+  const sheet = useSlideSheet(height, goBack);
 
   if (!track) {
     return (
@@ -33,11 +56,11 @@ export default function NowPlayingScreen() {
   const upNext = p.queue.slice(p.index + 1, p.index + 6);
 
   return (
-    <View style={styles.screen}>
+    <Animated.View style={[styles.screen, sheet.style]}>
       <LinearGradient colors={[top + 'CC', colors.bg]} locations={[0, 0.7]} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={{ flex: 1 }}>
         <View style={styles.topBar}>
-          <Pressable onPress={() => router.back()} hitSlop={12} accessibilityLabel="Close player">
+          <Pressable onPress={sheet.close} hitSlop={12} accessibilityLabel="Close player">
             <Ionicons name="chevron-down" size={30} color={colors.text} />
           </Pressable>
           <Text style={styles.topLabel}>Now playing</Text>
@@ -46,7 +69,7 @@ export default function NowPlayingScreen() {
 
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
           <View style={styles.artShadow}>
-            <Artwork seed={track.artist} label={track.title} size={artSize} radius={12} />
+            <Artwork track={track} seed={track.artist} label={track.title} size={artSize} radius={12} />
           </View>
 
           <View style={[styles.meta, { width: artSize }]}>
@@ -121,7 +144,7 @@ export default function NowPlayingScreen() {
                   onPress={() => p.jumpTo(p.index + 1 + i)}
                   style={({ pressed }) => [styles.upNextRow, pressed && { opacity: 0.6 }]}
                 >
-                  <Artwork seed={t.artist} label={t.title} size={40} radius={6} />
+                  <Artwork track={t} seed={t.artist} label={t.title} size={40} radius={6} />
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.upNextTitle} numberOfLines={1}>
                       {t.title}
@@ -136,7 +159,7 @@ export default function NowPlayingScreen() {
           )}
         </ScrollView>
       </SafeAreaView>
-    </View>
+    </Animated.View>
   );
 }
 
