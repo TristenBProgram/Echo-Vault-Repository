@@ -15,6 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLibrary } from '../context/LibraryContext';
 import { getTransferableTracks } from '../lib/quickTransfer';
 import { downloadFile, importSongsAsMp3 } from '../lib/quickTransferIO';
+import { PageHero } from '../components/PageHero';
+import { WideShell } from '../components/WideShell';
+import { useWideWeb } from '../lib/useWideWeb';
+import { wideLayout } from '../lib/wideLayout';
 import { colors, spacing } from '../theme';
 
 type Feedback = { message: string; error: boolean };
@@ -44,6 +48,7 @@ export default function QuickTransferScreen() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [stage, setStage] = useState('');
+  const wide = useWideWeb();
   const available = useMemo(() => getTransferableTracks(library.tracks), [library.tracks]);
   const visible = useMemo(() => {
     const query = fileName.trim().toLowerCase();
@@ -100,18 +105,28 @@ export default function QuickTransferScreen() {
   }
 
   return (
+    <WideShell page="quick-transfer">
     <SafeAreaView style={styles.screen} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={() => router.back()} style={styles.back} accessibilityLabel="Back" accessibilityRole="button">
-          <Ionicons name="arrow-back" size={24} color={colors.text} />
-        </Pressable>
-        <Text style={styles.eyebrow}>YOUR MUSIC, YOUR FILES</Text>
-        <Text style={styles.title}>QuickTransfer</Text>
-        <Text style={styles.intro}>
-          {COPY.intro}
-        </Text>
+      <ScrollView contentContainerStyle={wide ? [wideLayout.column, styles.wideContent] : styles.content} keyboardShouldPersistTaps="handled">
+        {wide ? (
+          <View style={styles.wideHero}>
+            <PageHero icon="swap-horizontal" eyebrow="YOUR MUSIC, YOUR FILES" title="QuickTransfer" body={COPY.intro} />
+          </View>
+        ) : (
+          <>
+            <Pressable onPress={() => router.back()} style={styles.back} accessibilityLabel="Back" accessibilityRole="button">
+              <Ionicons name="arrow-back" size={24} color={colors.text} />
+            </Pressable>
+            <Text style={styles.eyebrow}>YOUR MUSIC, YOUR FILES</Text>
+            <Text style={styles.title}>QuickTransfer</Text>
+            <Text style={styles.intro}>
+              {COPY.intro}
+            </Text>
+          </>
+        )}
 
-        <View style={styles.card}>
+        <View style={wide && styles.cardRow}>
+        <View style={[styles.card, wide && styles.cardWide]}>
           <View style={styles.cardHeading}>
             <Ionicons name="download-outline" size={24} color={colors.accent} />
             <Text style={styles.cardTitle}>Into Echo Vault</Text>
@@ -136,7 +151,7 @@ export default function QuickTransferScreen() {
           )}
         </View>
 
-        <View style={styles.card}>
+        <View style={[styles.card, wide && styles.cardWide]}>
           <View style={styles.cardHeading}>
             <Ionicons name="share-outline" size={24} color={colors.accent} />
             <Text style={styles.cardTitle}>Out of Echo Vault</Text>
@@ -184,18 +199,25 @@ export default function QuickTransferScreen() {
             </Pressable>
           ))}
         </View>
+        </View>
 
         {busy && <View style={styles.progress}><ActivityIndicator color={colors.accent} /><Text style={styles.progressText}>{stage}</Text></View>}
         {feedback && <Text style={[styles.feedback, feedback.error && styles.error]}>{feedback.message}</Text>}
         {library.notice && <Text style={styles.note}>{library.notice}</Text>}
       </ScrollView>
     </SafeAreaView>
+    </WideShell>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl },
+  // Desktop: banner on top, the two cards side by side.
+  wideContent: { paddingHorizontal: spacing.md + spacing.lg, paddingBottom: spacing.xxl },
+  wideHero: { marginHorizontal: -spacing.lg, marginBottom: spacing.xl },
+  cardRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
+  cardWide: { flex: 1, minWidth: 0 },
   back: { width: 44, height: 44, justifyContent: 'center', marginTop: spacing.sm },
   eyebrow: { color: colors.accent, fontSize: 11, fontWeight: '800', letterSpacing: 1.6, marginTop: spacing.md },
   title: { color: colors.text, fontSize: 32, fontWeight: '800', marginTop: spacing.xs },

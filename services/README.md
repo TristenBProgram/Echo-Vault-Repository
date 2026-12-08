@@ -62,7 +62,10 @@ npm run services                # from the repo root: starts all four processes
 
 `start-all.ts` spawns the four processes, prefixes their log lines
 (`[library] {...}`), and stops all of them on Ctrl+C (or when any one crashes).
-Point the web app at `http://localhost:4000/api/v1`.
+Then open the web app with `?sync` (for example `http://localhost:8081/?sync`) so it
+uses `http://localhost:4000/api/v1`; the browser remembers this until you open it with
+`?sync=off`. Without `?sync` (or a build-time `EXPO_PUBLIC_API_URL`) the web app never
+contacts the server and keeps the library in the browser.
 
 Inside `services/`: `npm start`, `npm test`, `npm run typecheck`, or one service
 alone with `npm run start:library` (also `start:playlist`, `start:recommendation`,

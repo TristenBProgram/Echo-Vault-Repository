@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { Alert, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { libraryStyles } from './libraryStyles';
 import { MiniPlayer } from './MiniPlayer';
-import { TrackRow } from './TrackRow';
+import { TrackListHeader, TrackRow } from './TrackRow';
+import { PlaylistCover } from './PlaylistCover';
+import { wideLayout } from '../lib/wideLayout';
+import { useWideWeb } from '../lib/useWideWeb';
 import { useLibrary } from '../context/LibraryContext';
 import { usePlayer } from '../context/PlayerContext';
 import { MAX_PLAYLIST_NAME_LENGTH } from '../lib/playlistCreate';
@@ -20,6 +23,12 @@ type PlaylistOrganizerProps = {
   query: string;
   onClearSearch: () => void;
   renderHeader: (onCreatePlaylist: () => void) => ReactNode;
+  /** Open this playlist straight away (from a Home screen link). */
+  openPlaylistId?: string;
+  /** Open the New playlist dialog straight away (from a Home screen link). */
+  openCreate?: boolean;
+  /** Called once a requested playlist or dialog has been opened. */
+  onOpened?: () => void;
 };
 
 const SORT_LABEL: Record<PlaylistSort, string> = { name: 'A–Z', category: 'Category', recent: 'Recent' };
@@ -75,7 +84,7 @@ function confirmPlaylistAction(title: string, message: string, action: string, o
   ]);
 }
 
-export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }: PlaylistOrganizerProps) {
+export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader, openPlaylistId, openCreate, onOpened }: PlaylistOrganizerProps) {
   const lib = useLibrary();
   const { playTracks } = usePlayer();
   const { getTracksForPlaylist } = lib;
@@ -108,6 +117,24 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
     () => showAddSongs ? searchTracks(lib.tracks, songQuery.trim().toLowerCase()) : [],
     [lib.tracks, showAddSongs, songQuery],
   );
+
+  const wide = useWideWeb();
+
+  // Links from the Home screen open a playlist or the New playlist dialog
+  // (state adjusted during render, once per link; the link is then cleared).
+  const requestKey = openPlaylistId ? `p:${openPlaylistId}` : openCreate ? 'create' : null;
+  const [handledRequest, setHandledRequest] = useState<string | null>(null);
+  if (requestKey !== handledRequest) {
+    setHandledRequest(requestKey);
+    if (openPlaylistId) setSelectedPlaylistId(openPlaylistId);
+    if (openCreate) {
+      setSelectedPlaylistId(null);
+      setShowCreate(true);
+    }
+  }
+  useEffect(() => {
+    if (requestKey) onOpened?.();
+  }, [requestKey, onOpened]);
 
   // Keep the playlist sort selected when switching Library tabs.
   if (!active) return null;
@@ -231,13 +258,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
           onClearSearch();
         }}
       >
-        <View style={styles.playlistArtwork}>
-          <Ionicons
-            name={CATEGORY_ICON[item.category]}
-            size={25}
-            color={colors.accent}
-          />
-        </View>
+        <PlaylistCover tracks={getTracksForPlaylist(item.id)} size={56} radius={12} icon={CATEGORY_ICON[item.category]} name={item.name} />
         <View style={{ flex: 1 }}>
           <Text
             style={libraryStyles.artistName}
@@ -265,6 +286,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
         style={libraryStyles.screen}
         edges={['top']}
       >
+        <View style={[{ flex: 1 }, wide && wideLayout.column]}>
         <View style={libraryStyles.header}>
           <Pressable
             style={styles.backButton}
@@ -282,19 +304,20 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
           data={playlistTracks}
           keyExtractor={item => item.id}
           ListHeaderComponent={
-            <View style={styles.detailHeader}>
-              <View style={styles.largeArtwork}>
-                <Ionicons
-                  name={
-                    CATEGORY_ICON[
-                      selectedPlaylist.category
-                    ]
-                  }
-                  size={48}
-                  color={colors.accent}
+            <>
+            <View style={[styles.detailHeader, wide && styles.detailHeaderWide]}>
+              <View style={[styles.largeArtwork, wide && styles.largeArtworkWide]}>
+                <PlaylistCover
+                  tracks={playlistTracks}
+                  size={wide ? 200 : 150}
+                  radius={wide ? 24 : 20}
+                  icon={CATEGORY_ICON[selectedPlaylist.category]}
+                  name={selectedPlaylist.name}
                 />
               </View>
-              <Text style={styles.detailTitle}>
+              <View style={wide ? styles.detailTextWide : styles.detailText}>
+              {wide && <Text style={styles.detailEyebrow}>PLAYLIST</Text>}
+              <Text style={[styles.detailTitle, wide && styles.detailTitleWide]}>
                 {selectedPlaylist.name}
               </Text>
               <Text style={libraryStyles.artistSub}>
@@ -359,7 +382,10 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
                   </Text>
                 </Pressable>
               </View>
+              </View>
             </View>
+            {wide && playlistTracks.length > 0 && <TrackListHeader />}
+            </>
           }
           renderItem={({ item, index }) => (
             <View style={styles.playlistTrackRow}>
@@ -370,7 +396,8 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
                   onLongPress={() => confirmRemoveSong(selectedPlaylist.id, item)}
                 />
               </View>
-              {Platform.OS === 'web' && (
+              {/* Wide windows already show a remove button inside the song row. */}
+              {Platform.OS === 'web' && !wide && (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${item.title} from playlist`}
@@ -390,6 +417,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
             paddingBottom: spacing.xl,
           }}
         />
+        </View>
         <MiniPlayer />
         {/* Add Songs Modal */}
         <Modal
@@ -536,6 +564,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
 
   return (
     <SafeAreaView style={libraryStyles.screen} edges={['top']}>
+      <View style={[{ flex: 1 }, wide && wideLayout.column]}>
       {renderHeader(() => setShowCreate(true))}
       <FlatList
         data={playlists}
@@ -561,23 +590,23 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
                 </Text>
               </Pressable>
             </View>
-            {Platform.OS === 'web' && (
-              <View style={styles.actionRow}>
-                <Pressable style={styles.secondaryButton} onPress={handleImportPlaylist}>
+            <View style={styles.listActions}>
+              <Pressable
+                style={styles.createPlaylistButton}
+                onPress={() => setShowCreate(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Create playlist"
+              >
+                <Ionicons name="add" size={20} color={colors.onAccent} />
+                <Text style={styles.primaryText}>Create Playlist</Text>
+              </Pressable>
+              {Platform.OS === 'web' && (
+                <Pressable style={styles.importButton} onPress={handleImportPlaylist}>
                   <Ionicons name="folder-open-outline" size={18} color={colors.text} />
                   <Text style={styles.secondaryText}>Import Playlist</Text>
                 </Pressable>
-              </View>
-            )}
-            <Pressable
-              style={styles.createPlaylistButton}
-              onPress={() => setShowCreate(true)}
-              accessibilityRole="button"
-              accessibilityLabel="Create playlist"
-            >
-              <Ionicons name="add" size={20} color={colors.onAccent} />
-              <Text style={styles.primaryText}>Create Playlist</Text>
-            </Pressable>
+              )}
+            </View>
           </>
         }
         ListEmptyComponent={
@@ -598,6 +627,7 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader }
           paddingBottom: spacing.xl,
         }}
       />
+      </View>
 
       <MiniPlayer />
       {/* Create Playlist Modal */}
@@ -704,17 +734,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
+  listActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+  },
   createPlaylistButton: {
-    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     backgroundColor: colors.accent,
     borderRadius: 999,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginBottom: spacing.md,
+    paddingVertical: 10,
+  },
+  importButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surfaceHigh,
+    borderRadius: 999,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
   },
   sectionTitle: {
     color: colors.text,
@@ -774,10 +818,18 @@ const styles = StyleSheet.create({
     height: 150,
     backgroundColor: colors.surfaceHigh,
     borderRadius: 20,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
   },
+  // Desktop: cover beside the title, left-aligned like artist pages.
+  detailText: { alignItems: 'center' },
+  detailHeaderWide: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xl + 8, paddingBottom: spacing.xl },
+  largeArtworkWide: { width: 200, height: 200, borderRadius: 24, marginBottom: 0 },
+  detailTextWide: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
+  detailEyebrow: { color: colors.textDim, fontSize: 11, fontWeight: '800', letterSpacing: 1.4 },
+  detailTitleWide: { fontSize: 52, letterSpacing: -1.5, textAlign: 'left', marginTop: spacing.xs },
   detailTitle: {
     color: colors.text,
     fontSize: 25,
@@ -810,8 +862,13 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
   },
   modalCard: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
     backgroundColor: colors.surface,
     borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
     padding: spacing.lg,
   },
   modalHeader: {

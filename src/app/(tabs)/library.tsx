@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -15,7 +15,9 @@ import { Artwork } from '../../components/Artwork';
 import { libraryStyles } from '../../components/libraryStyles';
 import { PlaylistOrganizer } from '../../components/PlaylistOrganizer';
 import { MiniPlayer } from '../../components/MiniPlayer';
-import { TrackRow } from '../../components/TrackRow';
+import { TrackListHeader, TrackRow } from '../../components/TrackRow';
+import { wideLayout } from '../../lib/wideLayout';
+import { useWideWeb } from '../../lib/useWideWeb';
 import { useLibrary } from '../../context/LibraryContext';
 import { usePlayer } from '../../context/PlayerContext';
 import { showAlert } from '../../lib/dialog';
@@ -43,6 +45,30 @@ export default function LibraryScreen() {
   const [tab, setTab] = useState<Tab>('songs');
   const [sort, setSort] = useState<Sort>('title');
   const [query, setQuery] = useState('');
+  const wide = useWideWeb();
+
+  // Home links here with ?tab=playlists, ?playlist=<id> (open it) or ?create=1 (new playlist).
+  const params = useLocalSearchParams<{ tab?: string; playlist?: string; create?: string }>();
+  const openPlaylistId = params.playlist || undefined;
+  const openCreate = params.create === '1';
+  const showPlaylists = params.tab === 'playlists' || !!openPlaylistId || openCreate;
+  // Switch to the Playlists tab once per link (state adjusted during render, not in an effect).
+  const linkKey = showPlaylists ? `${params.tab ?? ''}|${openPlaylistId ?? ''}|${openCreate}` : null;
+  const [handledLink, setHandledLink] = useState<string | null>(null);
+  if (linkKey !== handledLink) {
+    setHandledLink(linkKey);
+    if (linkKey) {
+      setTab('playlists');
+      setQuery('');
+    }
+  }
+  useEffect(() => {
+    if (params.tab) router.setParams({ tab: undefined });
+  }, [params.tab, router]);
+  const clearOpenParams = useCallback(
+    () => router.setParams({ playlist: undefined, create: undefined }),
+    [router],
+  );
 
   const q = query.trim().toLowerCase();
   // Existing songs
@@ -93,7 +119,7 @@ export default function LibraryScreen() {
   const renderHeader = (onCreatePlaylist?: () => void) => (
     <>
         <View style={libraryStyles.header}>
-          <Text style={styles.heading}>
+          <Text style={[styles.heading, wide && styles.headingWide]}>
             Library
           </Text>
           <View style={styles.headerButtons}>
@@ -196,7 +222,7 @@ export default function LibraryScreen() {
             </Pressable>
           )}
         </View>
-        {lib.notice && <Text style={libraryStyles.empty} accessibilityLiveRegion="polite">{lib.notice}</Text>}
+        {lib.notice && <Text style={wide ? styles.noticeWide : libraryStyles.empty} accessibilityLiveRegion="polite">{lib.notice}</Text>}
     </>
   );
 
@@ -207,10 +233,15 @@ export default function LibraryScreen() {
         query={q}
         onClearSearch={() => setQuery('')}
         renderHeader={renderHeader}
+        openPlaylistId={openPlaylistId}
+        openCreate={openCreate}
+        onOpened={clearOpenParams}
       />
       {tab !== 'playlists' && (
         <SafeAreaView style={libraryStyles.screen} edges={['top']}>
+          <View style={[{ flex: 1 }, wide && wideLayout.column]}>
           {renderHeader()}
+          {wide && tab === 'songs' && songs.length > 0 && <TrackListHeader />}
           {tab === 'songs' ? (
             <FlatList
               data={songs}
@@ -256,6 +287,7 @@ export default function LibraryScreen() {
                   }
                 >
                   <Artwork
+                    track={item.tracks[0]}
                     seed={item.name}
                     label={item.name}
                     size={56}
@@ -293,6 +325,7 @@ export default function LibraryScreen() {
               keyboardShouldPersistTaps="handled"
             />
           )}
+          </View>
           <MiniPlayer />
         </SafeAreaView>
       )}
@@ -301,6 +334,9 @@ export default function LibraryScreen() {
 }
 
 const styles = StyleSheet.create({
+  // Desktop: same heading size as the other pages; the scan notice sits under the tabs.
+  headingWide: { fontSize: 40, letterSpacing: -1.2 },
+  noticeWide: { color: colors.textDim, fontSize: 13, paddingHorizontal: spacing.lg, marginBottom: spacing.md },
   heading: {
     color: colors.text,
     fontSize: 30,
