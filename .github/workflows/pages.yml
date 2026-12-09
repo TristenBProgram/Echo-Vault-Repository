@@ -1,11 +1,8 @@
-# Publishes the site to GitHub Pages:
-#   https://tristenbprogram.github.io/Echo-Vault-Repository/      landing page
-#   https://tristenbprogram.github.io/Echo-Vault-Repository/app/  playable web app
+# Publishes the playable EchoVault web app to GitHub Pages:
+#   https://tristenbprogram.github.io/Echo-Vault-Repository/
 #
-# The site is uploaded straight to Pages with GitHub's Pages actions, so no
-# branch is pushed to (landing-page is protected and only takes pull
-# requests). The landing page is still edited on the landing-page branch;
-# this job copies its docs/ folder in on every deploy.
+# The exported app is published directly at the Pages root. The old landing
+# page is not included in the deployed site.
 #
 # One-time setup by a repo admin: Settings -> Pages -> Build and deployment
 # -> Source: "GitHub Actions".
@@ -60,7 +57,7 @@ jobs:
           node -e "
             const fs = require('fs');
             const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-            config.expo.experiments = { ...config.expo.experiments, baseUrl: '/Echo-Vault-Repository/app' };
+            config.expo.experiments = { ...config.expo.experiments, baseUrl: '/Echo-Vault-Repository' };
             fs.writeFileSync('app.json', JSON.stringify(config, null, 2));
           "
 
@@ -69,20 +66,11 @@ jobs:
         env:
           CI: "1"
 
-      - name: Check out the landing page
-        uses: actions/checkout@v7
-        with:
-          ref: landing-page
-          path: landing-page
-
       - name: Assemble the site
         run: |
           mkdir -p site
-          cp -R landing-page/docs/. site/
-          cp -R dist-pages site/app
-          # GitHub Pages answers unknown paths with the site's root 404.html.
-          # Serving the app there lets deep links such as /app/library load;
-          # the app's router then shows the right screen.
+          cp -R dist-pages/. site/
+          # Keep the Expo app's not-found fallback available for deep links.
           cp dist-pages/index.html site/404.html
 
       - name: Configure Pages
