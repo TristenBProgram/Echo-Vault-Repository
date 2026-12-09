@@ -1,4 +1,4 @@
-import { MAX_PLAYLIST_NAME_LENGTH, validatePlaylistName } from '../playlistCreate';
+import { isPlaylistNameUnique, MAX_PLAYLIST_NAME_LENGTH, validatePlaylistName } from '../playlistCreate';
 import { createPlaylist, renamePlaylist } from '../playlists';
 
 describe('playlist name validation', () => {
@@ -20,11 +20,22 @@ describe('playlist name validation', () => {
     expect(() => renamePlaylist(playlist, name)).toThrow('exceed 60 characters');
   });
 
-  test('allows playlists with the same display name and distinct IDs', () => {
+  test('rejects duplicate playlist names regardless of capitalization or extra spaces', () => {
     const first = createPlaylist('My playlist', 'Custom');
-    const second = createPlaylist(first.name, 'Study');
 
-    expect(second.name).toBe(first.name);
-    expect(second.id).not.toBe(first.id);
+    expect(isPlaylistNameUnique('My playlist', [first])).toBe(false);
+    expect(isPlaylistNameUnique('MY   PLAYLIST', [first])).toBe(false);
+  });
+
+  test('allows a playlist to keep its own name when renaming', () => {
+    const first = createPlaylist('My playlist', 'Custom');
+
+    expect(isPlaylistNameUnique(first.name, [first], first.id)).toBe(true);
+  });
+
+  test('allows distinct playlist names', () => {
+    const first = createPlaylist('My playlist', 'Custom');
+
+    expect(isPlaylistNameUnique('Study playlist', [first])).toBe(true);
   });
 });
