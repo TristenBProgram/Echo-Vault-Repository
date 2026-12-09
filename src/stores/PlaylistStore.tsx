@@ -14,6 +14,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { bus } from '../events/bus';
 import { diffById } from '../lib/diff';
+import { isPlaylistNameUnique } from '../lib/playlistCreate';
 import {
   addSongToPlaylist,
   createPlaylist as makePlaylist,
@@ -109,6 +110,9 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
   }, [update]);
 
   const createNewPlaylist = useCallback((name: string, category: PlaylistCategory) => {
+    if (!isPlaylistNameUnique(name, playlistsRef.current)) {
+      throw new Error('A playlist with this name already exists');
+    }
     const playlist = makePlaylist(name, category);
     apply([...playlistsRef.current, playlist]);
     bus.emit('playlist.changed', { playlistId: playlist.id, change: 'created' });
@@ -116,7 +120,14 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
 
   const importPlaylist = useCallback((name: string, category: PlaylistCategory, trackIds: string[]) => {
     // Transferred playlists can have longer names than the organizer's input.
-    const playlist = makePlaylist(name, category, 200);
+    let importedName = name;
+    let suffix = 2;
+    while (!isPlaylistNameUnique(importedName, playlistsRef.current)) {
+      const ending = ` (${suffix})`;
+      importedName = `${name.slice(0, 200 - ending.length)}${ending}`;
+      suffix += 1;
+    }
+    const playlist = makePlaylist(importedName, category, 200);
     const availableIds = trackIds.filter(id => libraryIds.current.has(id));
     const imported = availableIds.reduce((current, trackId) => addSongToPlaylist(current, trackId), playlist);
     apply([...playlistsRef.current, imported]);
@@ -130,6 +141,9 @@ export function PlaylistStoreProvider({ children }: { children: React.ReactNode 
   }, [apply]);
 
   const renameExistingPlaylist = useCallback((id: string, name: string) => {
+    if (!isPlaylistNameUnique(name, playlistsRef.current, id)) {
+      throw new Error('A playlist with this name already exists');
+    }
     update(id, p => renamePlaylist(p, name), 'renamed');
   }, [update]);
 
