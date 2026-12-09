@@ -1,0 +1,97 @@
+# Publishes the playable web app to GitHub Pages at
+#   https://tristenbprogram.github.io/Echo-Vault-Repository/app/
+#
+# Pages is served from the `landing-page` branch's /docs folder, so this job
+# builds the web app and commits it into docs/app on that branch. The landing
+# page at docs/index.html is left untouched, and the Pages settings don't
+# need to change.
+#
+# It runs only after "EchoVault CI" passes on main, so a red build never ships.
+# The hosted app is browser-only: songs stay in the visitor's browser and no
+# server is called (server sync needs ?sync plus a running backend).
+
+name: Deploy web app to GitHub Pages
+
+on:
+  workflow_run:
+    workflows: ["EchoVault CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages-web-app
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Build and publish web app
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The base URL only matters for this web export, so it is set here
+      # instead of in app.json (phone builds and EAS updates are unaffected).
+      - name: Set the web base URL
+        run: |
+          node -e "
+            const fs = require('fs');
+            const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+            config.expo.experiments = { ...config.expo.experiments, baseUrl: '/Echo-Vault-Repository/app' };
+            fs.writeFileSync('app.json', JSON.stringify(config, null, 2));
+          "
+
+      - name: Export the web app
+        run: npx expo export --platform web --output-dir dist-pages
+        env:
+          CI: "1"
+
+      - name: Check out the Pages branch
+        uses: actions/checkout@v7
+        with:
+          ref: landing-page
+          path: pages-site
+
+      - name: Copy the build into docs/app
+        run: |
+          rm -rf pages-site/docs/app
+          mkdir -p pages-site/docs
+          cp -R dist-pages pages-site/docs/app
+          # GitHub Pages answers unknown paths with the site's root 404.html.
+          # Serving the app there lets deep links such as /app/library load;
+          # the app's router then shows the right screen.
+          cp dist-pages/index.html pages-site/docs/404.html
+          # Expo's build folder is named _expo; Jekyll would hide it.
+          touch pages-site/docs/.nojekyll
+
+      - name: Commit and push
+        working-directory: pages-site
+        env:
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "Web app unchanged; nothing to publish."
+            exit 0
+          fi
+          git commit -m "Publish web app from ${SOURCE_SHA::7}"
+          git push origin HEAD:landing-page
