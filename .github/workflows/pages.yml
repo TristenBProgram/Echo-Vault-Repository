@@ -1,10 +1,14 @@
-# Publishes the playable web app to GitHub Pages at
-#   https://tristenbprogram.github.io/Echo-Vault-Repository/app/
+# Publishes the site to GitHub Pages:
+#   https://tristenbprogram.github.io/Echo-Vault-Repository/      landing page
+#   https://tristenbprogram.github.io/Echo-Vault-Repository/app/  playable web app
 #
-# Pages is served from the `landing-page` branch's /docs folder, so this job
-# builds the web app and commits it into docs/app on that branch. The landing
-# page at docs/index.html is left untouched, and the Pages settings don't
-# need to change.
+# The site is uploaded straight to Pages with GitHub's Pages actions, so no
+# branch is pushed to (landing-page is protected and only takes pull
+# requests). The landing page is still edited on the landing-page branch;
+# this job copies its docs/ folder in on every deploy.
+#
+# One-time setup by a repo admin: Settings -> Pages -> Build and deployment
+# -> Source: "GitHub Actions".
 #
 # It runs only after "EchoVault CI" passes on main, so a red build never ships.
 # The hosted app is browser-only: songs stay in the visitor's browser and no
@@ -20,15 +24,17 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
-  group: pages-web-app
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Build and publish web app
+  build:
+    name: Build site
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
 
@@ -63,35 +69,39 @@ jobs:
         env:
           CI: "1"
 
-      - name: Check out the Pages branch
+      - name: Check out the landing page
         uses: actions/checkout@v7
         with:
           ref: landing-page
-          path: pages-site
+          path: landing-page
 
-      - name: Copy the build into docs/app
+      - name: Assemble the site
         run: |
-          rm -rf pages-site/docs/app
-          mkdir -p pages-site/docs
-          cp -R dist-pages pages-site/docs/app
+          mkdir -p site
+          cp -R landing-page/docs/. site/
+          cp -R dist-pages site/app
           # GitHub Pages answers unknown paths with the site's root 404.html.
           # Serving the app there lets deep links such as /app/library load;
           # the app's router then shows the right screen.
-          cp dist-pages/index.html pages-site/docs/404.html
-          # Expo's build folder is named _expo; Jekyll would hide it.
-          touch pages-site/docs/.nojekyll
+          cp dist-pages/index.html site/404.html
 
-      - name: Commit and push
-        working-directory: pages-site
-        env:
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs
-          if git diff --cached --quiet; then
-            echo "Web app unchanged; nothing to publish."
-            exit 0
-          fi
-          git commit -m "Publish web app from ${SOURCE_SHA::7}"
-          git push origin HEAD:landing-page
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
