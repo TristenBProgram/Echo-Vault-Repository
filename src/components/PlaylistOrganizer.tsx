@@ -11,7 +11,7 @@ import { wideLayout } from '../lib/wideLayout';
 import { useWideWeb } from '../lib/useWideWeb';
 import { useLibrary } from '../context/LibraryContext';
 import { usePlayer } from '../context/PlayerContext';
-import { MAX_PLAYLIST_NAME_LENGTH } from '../lib/playlistCreate';
+import { isPlaylistNameUnique, MAX_PLAYLIST_NAME_LENGTH, validatePlaylistName } from '../lib/playlistCreate';
 import { exportPlaylistData, matchPlaylistTracks, parsePlaylistData } from '../lib/playlistTransfer';
 import { searchPlaylists, sortPlaylists, type PlaylistSort } from '../lib/playlists';
 import { searchTracks } from '../lib/tracks';
@@ -140,8 +140,16 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader, 
   if (!active) return null;
 
   const handleCreatePlaylist = () => {
+    if (!validatePlaylistName(playlistName)) {
+      showPlaylistAlert('Invalid playlist name', 'Please enter a valid playlist name (1–60 characters).');
+      return;
+    }
+    if (!isPlaylistNameUnique(playlistName, lib.playlists)) {
+      showPlaylistAlert('Duplicate playlist name', 'Duplicate playlist names are not allowed. Please choose a different name.');
+      return;
+    }
     if (!lib.createNewPlaylist(playlistName, category)) {
-      showPlaylistAlert('Playlist name required', 'Please enter a playlist name.');
+      showPlaylistAlert('Could not create playlist', 'Please check the playlist name and try again.');
       return;
     }
     setShowCreate(false);
@@ -152,8 +160,16 @@ export function PlaylistOrganizer({ active, query, onClearSearch, renderHeader, 
 
   const handleRenamePlaylist = () => {
     if (!selectedPlaylist) return;
+    if (!validatePlaylistName(renameName)) {
+      showPlaylistAlert('Invalid playlist name', 'Please enter a valid playlist name (1–60 characters).');
+      return;
+    }
+    if (!isPlaylistNameUnique(renameName, lib.playlists, selectedPlaylist.id)) {
+      showPlaylistAlert('Duplicate playlist name', 'Duplicate playlist names are not allowed. Please choose a different name.');
+      return;
+    }
     if (!lib.renameExistingPlaylist(selectedPlaylist.id, renameName)) {
-      showPlaylistAlert('Invalid name', 'Please enter a playlist name.');
+      showPlaylistAlert('Could not rename playlist', 'Please check the playlist name and try again.');
       return;
     }
     setShowRename(false);
