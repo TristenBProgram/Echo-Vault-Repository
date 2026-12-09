@@ -10,7 +10,7 @@
  */
 import React, { useCallback, useMemo } from 'react';
 import type { Recommendation, RecommendationOptions, RecommendationPreferences } from '../lib/recommendations';
-import { validatePlaylistName } from '../lib/playlistCreate';
+import { isPlaylistNameUnique, validatePlaylistName } from '../lib/playlistCreate';
 import { getPlaylistTracks } from '../lib/playlists';
 import { groupArtists, recentlyAdded, resolveRecent, type Artist } from '../lib/tracks';
 import type { Playlist, PlaylistCategory, Track } from '../types';
@@ -84,16 +84,16 @@ export function useLibrary(): LibraryContextValue {
   const { playlists, createNewPlaylist: createPlaylist, renameExistingPlaylist: renamePlaylist } = playlistStore;
 
   const createNewPlaylist = useCallback((name: string, category: PlaylistCategory) => {
-    if (!validatePlaylistName(name)) return false;
+    if (!validatePlaylistName(name) || !isPlaylistNameUnique(name, playlists)) return false;
     createPlaylist(name, category);
     return true;
-  }, [createPlaylist]);
+  }, [createPlaylist, playlists]);
 
   const renameExistingPlaylist = useCallback((id: string, name: string) => {
-    if (!validatePlaylistName(name)) return false;
+    if (!validatePlaylistName(name) || !isPlaylistNameUnique(name, playlists, id)) return false;
     renamePlaylist(id, name);
     return true;
-  }, [renamePlaylist]);
+  }, [renamePlaylist, playlists]);
 
   // Uses the library's own (freshest) track list rather than a store's copy.
   const getTracksForPlaylist = useCallback((playlistId: string): Track[] => {
