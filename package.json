@@ -60,7 +60,7 @@
     "lint": "expo lint",
     "test": "jest",
     "services": "npm --prefix services start",
-    "test:recommendations": "jest --runInBand src/lib/__tests__/musicRecommendation.test.tsx src/lib/__tests__/recommendations.test.ts src/lib/__tests__/storage.test.ts"
+    "test:recommendations": "jest --runInBand src/__tests__/musicRecommendation.test.tsx src/__tests__/musicRecommendationScreen.test.tsx src/lib/__tests__/musicRecommendation.test.tsx src/lib/__tests__/recommendations.test.ts src/lib/__tests__/storage.test.ts"
   },
   "private": true,
   "engines": {
